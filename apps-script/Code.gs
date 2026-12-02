@@ -1,0 +1,998 @@
+/**
+ * FREE FIRE COMMUNITY TOURNAMENT BACKEND (Google Apps Script)
+ * Source of Truth: Bound Google Spreadsheet
+ */
+
+const SHEET_NAMES = {
+  CONFIG: 'TOURNAMENT_CONFIG',
+  REGISTRATIONS: 'TEAM_REGISTRATIONS',
+  PAYMENTS: 'PAYMENT_RECORDS',
+  ROOM: 'ROOM_CREDENTIALS',
+  MANAGERS: 'MANAGER_ACCOUNTS',
+  LOGS: 'MANAGER_LOGS',
+};
+
+const HEADERS = {
+  [SHEET_NAMES.CONFIG]: ['key', 'value', 'updated_time', 'updated_by'],
+  [SHEET_NAMES.REGISTRATIONS]: [
+    'registration_id',
+    'team_code_hash',
+    'mode',
+    'team_name',
+    'leader_name',
+    'leader_phone',
+    'players_json',
+    'sub_name',
+    'sub_uid',
+    'status',
+    'created_time',
+    'updated_time',
+  ],
+  [SHEET_NAMES.PAYMENTS]: [
+    'payment_id',
+    'registration_id',
+    'method',
+    'sender_phone',
+    'transaction_id',
+    'amount',
+    'status',
+    'submitted_time',
+    'reviewed_time',
+    'manager',
+    'rejection_reason',
+  ],
+  [SHEET_NAMES.ROOM]: ['room_id', 'password', 'release_time', 'update_time', 'updater'],
+  [SHEET_NAMES.MANAGERS]: [
+    'manager_id',
+    'email',
+    'password_hash',
+    'salt',
+    'role',
+    'active_flag',
+    'created_time',
+  ],
+  [SHEET_NAMES.LOGS]: ['log_id', 'manager', 'action', 'target', 'details', 'timestamp'],
+};
+
+function setupTournamentSheets() {
+  const ss = SpreadsheetApp.getActiveSpreadsheet();
+  const now = new Date().toISOString();
+
+  Object.keys(HEADERS).forEach((name) => {
+    let sheet = ss.getSheetByName(name);
+    if (!sheet) {
+      sheet = ss.insertSheet(name);
+    }
+    const headerRow = HEADERS[name];
+    sheet.getRange(1, 1, 1, headerRow.length).setValues([headerRow]);
+    sheet.getRange(1, 1, 1, headerRow.length).setFontWeight('bold').setBackground('#0b1021').setFontColor('#2dd4bf');
+    sheet.setFrozenRows(1);
+  });
+
+  const cfgSheet = ss.getSheetByName(SHEET_NAMES.CONFIG);
+  if (cfgSheet.getLastRow() < 2) {
+    const defaults = [
+      ['tournament_name', 'DHAKA COMMUNITY CLASH S1', now, 'SYSTEM_INIT'],
+      ['organizer_name', 'Bengal Esports Community', now, 'SYSTEM_INIT'],
+      ['description', 'Community-run Free Fire Battle Royale & Clash Squad tournament. Fair play enforced.', now, 'SYSTEM_INIT'],
+      ['registration_status', 'SETUP', now, 'SYSTEM_INIT'],
+      ['tournament_start_iso', '2026-12-20T20:00:00+06:00', now, 'SYSTEM_INIT'],
+      ['enabled_modes', 'SOLO,DUO,SQUAD', now, 'SYSTEM_INIT'],
+      ['entry_fee_solo', '100', now, 'SYSTEM_INIT'],
+      ['entry_fee_duo', '200', now, 'SYSTEM_INIT'],
+      ['entry_fee_squad', '400', now, 'SYSTEM_INIT'],
+      ['max_slots_solo', '48', now, 'SYSTEM_INIT'],
+      ['max_slots_duo', '24', now, 'SYSTEM_INIT'],
+      ['max_slots_squad', '12', now, 'SYSTEM_INIT'],
+      ['prize_pool', '10,000 BDT', now, 'SYSTEM_INIT'],
+      ['bkash_number', '', now, 'SYSTEM_INIT'],
+      ['nagad_number', '', now, 'SYSTEM_INIT'],
+      ['payment_instructions', 'Send Money (Personal) to the official number below. Put your Team Name in reference and save your TrxID.', now, 'SYSTEM_INIT'],
+      ['rules_text', '1. Mobile devices only — emulators and triggers are strictly prohibited.\n2. Teaming, hacking, or stream sniping results in immediate disqualification.\n3. Join the custom room 10 minutes before match start.', now, 'SYSTEM_INIT'],
+      ['contact_info', 'Discord / WhatsApp Support: Configure in Manager Dashboard', now, 'SYSTEM_INIT'],
+      ['announcement', 'Welcome! Registration opens once payment numbers are verified by organizers.', now, 'SYSTEM_INIT'],
+      ['hero_banner_url', '', now, 'SYSTEM_INIT'],
+      ['event_logo_url', '', now, 'SYSTEM_INIT'],
+    ];
+    cfgSheet.getRange(2, 1, defaults.length, 4).setValues(defaults);
+  }
+
+  const roomSheet = ss.getSheetByName(SHEET_NAMES.ROOM);
+  if (roomSheet.getLastRow() < 2) {
+    roomSheet.getRange(2, 1, 1, 5).setValues([['', '', '2026-12-20T19:45:00+06:00', now, 'SYSTEM_INIT']]);
+  }
+}
+
+function createManagerAccount(email, plainPassword, role) {
+  if (!email || !plainPassword || plainPassword.length < 10) {
+    throw new Error('Provide a valid email and a password of at least 10 characters.');
+  }
+  const normalizedEmail = String(email).trim().toLowerCase();
+  const ss = SpreadsheetApp.getActiveSpreadsheet();
+  const sheet = ss.getSheetByName(SHEET_NAMES.MANAGERS);
+  const rows = sheet.getDataRange().getValues();
+
+  for (let i = 1; i < rows.length; i++) {
+    if (String(rows[i][1]).trim().toLowerCase() === normalizedEmail) {
+      throw new Error('Manager email already exists.');
+    }
+  }
+
+  const salt = generateRandomHex_(32);
+  const passwordHash = hashPassword_(plainPassword, salt);
+  const managerId = 'MGR-' + generateRandomHex_(8).toUpperCase();
+  const now = new Date().toISOString();
+
+  sheet.appendRow([managerId, normalizedEmail, passwordHash, salt, role || 'ADMIN', 'TRUE', now]);
+  appendLog_(normalizedEmail, 'CREATE_MANAGER', managerId, 'Created manager account via script');
+  Logger.log('Created manager: ' + normalizedEmail + ' (' + managerId + ')');
+}
+
+function doPost(e) {
+  try {
+    if (!e || !e.postData || !e.postData.contents) {
+      return jsonResponse_({ ok: false, error: 'Invalid request body.' });
+    }
+
+    const body = JSON.parse(e.postData.contents);
+    const props = PropertiesService.getScriptProperties();
+    const expectedSecret = props.getProperty('INTERNAL_API_SECRET');
+
+    if (!expectedSecret) {
+      Logger.log(
+        'INTERNAL_API_SECRET is missing from Script Properties. Set it to the same value as APPS_SCRIPT_INTERNAL_SECRET.'
+      );
+      return jsonResponse_({ ok: false, error: 'Unauthorized gateway request.' });
+    }
+
+    if (!constantTimeEqual_(String(body.internalSecret || ''), expectedSecret)) {
+      Logger.log(
+        'Gateway secret mismatch for action "' +
+          String(body.action || '(missing)') +
+          '". Check APPS_SCRIPT_INTERNAL_SECRET against INTERNAL_API_SECRET.'
+      );
+      return jsonResponse_({ ok: false, error: 'Unauthorized gateway request.' });
+    }
+
+    const action = String(body.action || '');
+    const payload = body.payload || {};
+    const clientIp = String(body.clientIp || 'unknown');
+
+    switch (action) {
+      case 'public.getConfig':
+        return jsonResponse_(handlePublicGetConfig_());
+      case 'public.register':
+        return jsonResponse_(handlePublicRegister_(payload, clientIp));
+      case 'public.lookupStatus':
+        return jsonResponse_(handlePublicLookupStatus_(payload, clientIp));
+      case 'public.getRoom':
+        return jsonResponse_(handlePublicGetRoom_(payload, clientIp));
+      case 'manager.login':
+        return jsonResponse_(handleManagerLogin_(payload, clientIp));
+      case 'manager.logout':
+        return jsonResponse_(handleManagerLogout_(body.sessionToken));
+      case 'manager.getOverview':
+        return jsonResponse_(handleManagerOverview_(body.sessionToken));
+      case 'manager.decidePayment':
+        return jsonResponse_(handleManagerDecidePayment_(body.sessionToken, payload));
+      case 'manager.updateConfig':
+        return jsonResponse_(handleManagerUpdateConfig_(body.sessionToken, payload));
+      case 'manager.updateRoom':
+        return jsonResponse_(handleManagerUpdateRoom_(body.sessionToken, payload));
+      case 'manager.exportCsv':
+        return jsonResponse_(handleManagerExportCsv_(body.sessionToken, payload));
+      default:
+        return jsonResponse_({ ok: false, error: 'Unknown action.' });
+    }
+  } catch (err) {
+    if (err && err.isUserFacing) {
+      return jsonResponse_({ ok: false, error: err.message });
+    }
+    Logger.log('Unhandled doPost error: ' + (err && err.stack ? err.stack : err));
+    return jsonResponse_({ ok: false, error: 'Server error. Please try again or contact the organizer.' });
+  }
+}
+
+function doGet() {
+  return jsonResponse_({ ok: false, error: 'GET method not permitted. Use authenticated POST gateway.' });
+}
+
+function handlePublicGetConfig_() {
+  const cfg = getConfigMap_();
+  const counts = getSlotCounts_();
+
+  return {
+    ok: true,
+    data: {
+      tournamentName: cfg.tournament_name || 'Community Tournament',
+      organizerName: cfg.organizer_name || '',
+      description: cfg.description || '',
+      registrationStatus: cfg.registration_status || 'SETUP',
+      tournamentStartIso: cfg.tournament_start_iso || '',
+      enabledModes: (cfg.enabled_modes || '')
+        .split(',')
+        .map((m) => m.trim().toUpperCase())
+        .filter(Boolean),
+      fees: {
+        SOLO: Number(cfg.entry_fee_solo || 0),
+        DUO: Number(cfg.entry_fee_duo || 0),
+        SQUAD: Number(cfg.entry_fee_squad || 0),
+      },
+      maxSlots: {
+        SOLO: Number(cfg.max_slots_solo || 0),
+        DUO: Number(cfg.max_slots_duo || 0),
+        SQUAD: Number(cfg.max_slots_squad || 0),
+      },
+      registeredCounts: counts,
+      prizePool: cfg.prize_pool || '',
+      bkashNumber: cfg.bkash_number || '',
+      nagadNumber: cfg.nagad_number || '',
+      paymentInstructions: cfg.payment_instructions || '',
+      rulesText: cfg.rules_text || '',
+      contactInfo: cfg.contact_info || '',
+      announcement: cfg.announcement || '',
+      heroBannerUrl: cfg.hero_banner_url || '',
+      eventLogoUrl: cfg.event_logo_url || '',
+    },
+  };
+}
+
+function handlePublicRegister_(payload, clientIp) {
+  checkRateLimit_('reg_' + clientIp, 10, 600);
+
+  const lock = LockService.getScriptLock();
+  if (!lock.tryLock(15000)) {
+    return { ok: false, error: 'Server is busy processing registrations. Please retry in a few seconds.' };
+  }
+
+  try {
+    const cfg = getConfigMap_();
+    if (cfg.registration_status !== 'OPEN') {
+      return { ok: false, error: 'Registration is currently closed.' };
+    }
+
+    const mode = String(payload.mode || '').toUpperCase();
+    const enabledModes = (cfg.enabled_modes || '').split(',').map((m) => m.trim().toUpperCase());
+    if (!enabledModes.includes(mode)) {
+      return { ok: false, error: 'Selected tournament mode is not enabled.' };
+    }
+
+    const teamName = sanitizeText_(payload.teamName, 40);
+    const leaderName = sanitizeText_(payload.leaderName, 40);
+    const leaderPhone = normalizeBdPhone_(payload.leaderPhone);
+    const players = Array.isArray(payload.players) ? payload.players : [];
+    const subName = sanitizeText_(payload.subName || '', 40);
+    const subUid = sanitizeUid_(payload.subUid || '');
+
+    if (!leaderName || !leaderPhone) {
+      return { ok: false, error: 'Valid leader name and Bangladesh phone number are required.' };
+    }
+    if ((mode === 'DUO' || mode === 'SQUAD') && !teamName) {
+      return { ok: false, error: 'Team name is required for Duo and Squad.' };
+    }
+
+    const requiredPlayers = mode === 'SOLO' ? 1 : mode === 'DUO' ? 2 : 4;
+    if (players.length !== requiredPlayers) {
+      return { ok: false, error: mode + ' requires exactly ' + requiredPlayers + ' player(s).' };
+    }
+
+    const cleanPlayers = [];
+    const uidSet = new Set();
+    for (let i = 0; i < players.length; i++) {
+      const pName = sanitizeText_(players[i].name, 40);
+      const pUid = sanitizeUid_(players[i].uid);
+      if (!pName || !pUid) {
+        return { ok: false, error: 'All required players must have a valid IGN and Free Fire UID (8-12 digits).' };
+      }
+      if (uidSet.has(pUid)) {
+        return { ok: false, error: 'Duplicate Free Fire UIDs within the same roster are not allowed.' };
+      }
+      uidSet.add(pUid);
+      cleanPlayers.push({ name: pName, uid: pUid });
+    }
+
+    if ((subName && !subUid) || (!subName && subUid)) {
+      return { ok: false, error: 'If adding a substitute, both substitute name and UID are required.' };
+    }
+    if (subUid && uidSet.has(subUid)) {
+      return { ok: false, error: 'Substitute UID cannot match a main roster UID.' };
+    }
+
+    const method = String(payload.paymentMethod || '').toUpperCase();
+    if (method !== 'BKASH' && method !== 'NAGAD') {
+      return { ok: false, error: 'Only bKash or Nagad payments are accepted.' };
+    }
+    const senderPhone = normalizeBdPhone_(payload.senderPhone);
+    const transactionId = sanitizeTrxId_(payload.transactionId);
+    const expectedAmount = Number(cfg['entry_fee_' + mode.toLowerCase()] || 0);
+    const submittedAmount = Number(payload.amount || 0);
+
+    if (!senderPhone || !transactionId) {
+      return { ok: false, error: 'Valid sender phone and Transaction ID are required.' };
+    }
+    if (submittedAmount !== expectedAmount) {
+      return { ok: false, error: 'Submitted amount does not match the entry fee of ' + expectedAmount + ' BDT.' };
+    }
+
+    const counts = getSlotCounts_();
+    const maxSlots = Number(cfg['max_slots_' + mode.toLowerCase()] || 0);
+    if (counts[mode] >= maxSlots) {
+      return { ok: false, error: mode + ' slots are full.' };
+    }
+
+    const ss = SpreadsheetApp.getActiveSpreadsheet();
+    const regSheet = ss.getSheetByName(SHEET_NAMES.REGISTRATIONS);
+    const paySheet = ss.getSheetByName(SHEET_NAMES.PAYMENTS);
+
+    const regRows = regSheet.getDataRange().getValues();
+    for (let i = 1; i < regRows.length; i++) {
+      if (regRows[i][2] === mode && regRows[i][5] === leaderPhone && regRows[i][9] !== 'REJECTED') {
+        return { ok: false, error: 'This phone number already has an active registration in ' + mode + '.' };
+      }
+    }
+
+    const payRows = paySheet.getDataRange().getValues();
+    for (let i = 1; i < payRows.length; i++) {
+      if (String(payRows[i][4]).toUpperCase() === transactionId) {
+        return { ok: false, error: 'This Transaction ID has already been submitted.' };
+      }
+    }
+
+    const registrationId = 'REG-' + mode.slice(0, 2) + '-' + generateRandomHex_(6).toUpperCase();
+    const paymentId = 'PAY-' + generateRandomHex_(8).toUpperCase();
+    const rawTeamCode = generateTeamCode_();
+    const teamCodeHash = sha256Hex_(rawTeamCode);
+    const now = new Date().toISOString();
+
+    regSheet.appendRow([
+      registrationId,
+      teamCodeHash,
+      mode,
+      mode === 'SOLO' ? cleanPlayers[0].name : teamName,
+      leaderName,
+      leaderPhone,
+      JSON.stringify(cleanPlayers),
+      subName,
+      subUid,
+      'PENDING',
+      now,
+      now,
+    ]);
+
+    paySheet.appendRow([
+      paymentId,
+      registrationId,
+      method,
+      senderPhone,
+      transactionId,
+      expectedAmount,
+      'PENDING',
+      now,
+      '',
+      '',
+      '',
+    ]);
+
+    return {
+      ok: true,
+      data: {
+        registrationId: registrationId,
+        paymentId: paymentId,
+        teamCode: rawTeamCode,
+        mode: mode,
+        teamName: mode === 'SOLO' ? cleanPlayers[0].name : teamName,
+        paymentStatus: 'PENDING',
+        amount: expectedAmount,
+      },
+    };
+  } finally {
+    lock.releaseLock();
+  }
+}
+
+function handlePublicLookupStatus_(payload, clientIp) {
+  checkRateLimit_('lookup_' + clientIp, 12, 300);
+
+  const match = verifyTeamCredentials_(payload.teamCode, payload.leaderPhone);
+  if (!match) {
+    return { ok: false, error: 'No matching registration found for the provided Team Code and phone number.' };
+  }
+
+  const cfg = getConfigMap_();
+  const roomMeta = getRoomRow_();
+  const nowMs = Date.now();
+  const releaseMs = roomMeta.releaseTime ? Date.parse(roomMeta.releaseTime) : NaN;
+  const isApproved = match.payment.status === 'APPROVED';
+  const isReleased = !isNaN(releaseMs) && nowMs >= releaseMs;
+
+  return {
+    ok: true,
+    data: {
+      registrationId: match.reg.registrationId,
+      mode: match.reg.mode,
+      teamName: match.reg.teamName,
+      leaderName: match.reg.leaderName,
+      leaderPhone: match.reg.leaderPhone,
+      players: match.reg.players,
+      subName: match.reg.subName,
+      subUid: match.reg.subUid,
+      createdTime: match.reg.createdTime,
+      payment: {
+        paymentId: match.payment.paymentId,
+        method: match.payment.method,
+        transactionId: match.payment.transactionId,
+        amount: match.payment.amount,
+        status: match.payment.status,
+        rejectionReason: match.payment.rejectionReason,
+      },
+      roomState: {
+        canReveal: isApproved && isReleased,
+        releaseTime: roomMeta.releaseTime,
+        tournamentName: cfg.tournament_name || '',
+      },
+    },
+  };
+}
+
+function handlePublicGetRoom_(payload, clientIp) {
+  checkRateLimit_('room_' + clientIp, 15, 300);
+
+  const match = verifyTeamCredentials_(payload.teamCode, payload.leaderPhone);
+  if (!match) {
+    return { ok: false, error: 'Invalid Team Code or phone number.' };
+  }
+
+  if (match.payment.status !== 'APPROVED') {
+    return { ok: false, error: 'Room credentials are restricted to APPROVED teams only.' };
+  }
+
+  const roomMeta = getRoomRow_();
+  const releaseMs = roomMeta.releaseTime ? Date.parse(roomMeta.releaseTime) : NaN;
+  if (isNaN(releaseMs) || Date.now() < releaseMs) {
+    return { ok: false, error: 'Room credentials have not been released yet.' };
+  }
+
+  if (!roomMeta.roomId || !roomMeta.password) {
+    return { ok: false, error: 'Organizers have not posted the room ID and password yet. Check back shortly.' };
+  }
+
+  return {
+    ok: true,
+    data: {
+      roomId: roomMeta.roomId,
+      password: roomMeta.password,
+      releaseTime: roomMeta.releaseTime,
+    },
+  };
+}
+
+function handleManagerLogin_(payload, clientIp) {
+  checkRateLimit_('mgr_login_' + clientIp, 8, 600);
+
+  const email = String(payload.email || '').trim().toLowerCase();
+  const password = String(payload.password || '');
+  if (!email || !password) {
+    return { ok: false, error: 'Email and password are required.' };
+  }
+
+  const ss = SpreadsheetApp.getActiveSpreadsheet();
+  const sheet = ss.getSheetByName(SHEET_NAMES.MANAGERS);
+  const rows = sheet.getDataRange().getValues();
+
+  for (let i = 1; i < rows.length; i++) {
+    const rowEmail = String(rows[i][1]).trim().toLowerCase();
+    const storedHash = String(rows[i][2]);
+    const salt = String(rows[i][3]);
+    const role = String(rows[i][4]);
+    const active = String(rows[i][5]).toUpperCase() === 'TRUE';
+
+    if (rowEmail === email) {
+      if (!active) {
+        return { ok: false, error: 'Manager account is disabled.' };
+      }
+      const computedHash = hashPassword_(password, salt);
+      if (constantTimeEqual_(computedHash, storedHash)) {
+        const token = generateRandomHex_(48);
+        const sessionObj = {
+          managerId: rows[i][0],
+          email: rowEmail,
+          role: role,
+          expiresAt: Date.now() + 4 * 60 * 60 * 1000,
+        };
+        CacheService.getScriptCache().put('SESSION_' + token, JSON.stringify(sessionObj), 14400);
+        appendLog_(rowEmail, 'LOGIN', rows[i][0], 'Manager signed in');
+        return {
+          ok: true,
+          data: {
+            sessionToken: token,
+            email: rowEmail,
+            role: role,
+            expiresAt: sessionObj.expiresAt,
+          },
+        };
+      }
+    }
+  }
+
+  return { ok: false, error: 'Invalid manager credentials.' };
+}
+
+function handleManagerLogout_(sessionToken) {
+  if (sessionToken) {
+    CacheService.getScriptCache().remove('SESSION_' + sessionToken);
+  }
+  return { ok: true };
+}
+
+function handleManagerOverview_(sessionToken) {
+  const session = requireManagerSession_(sessionToken);
+  const cfg = getConfigMap_();
+  const room = getRoomRow_();
+  const ss = SpreadsheetApp.getActiveSpreadsheet();
+
+  const regRows = ss.getSheetByName(SHEET_NAMES.REGISTRATIONS).getDataRange().getValues();
+  const payRows = ss.getSheetByName(SHEET_NAMES.PAYMENTS).getDataRange().getValues();
+  const logRows = ss.getSheetByName(SHEET_NAMES.LOGS).getDataRange().getValues();
+
+  const paymentsByReg = {};
+  for (let i = 1; i < payRows.length; i++) {
+    paymentsByReg[payRows[i][1]] = {
+      paymentId: payRows[i][0],
+      registrationId: payRows[i][1],
+      method: payRows[i][2],
+      senderPhone: payRows[i][3],
+      transactionId: payRows[i][4],
+      amount: payRows[i][5],
+      status: payRows[i][6],
+      submittedTime: payRows[i][7],
+      reviewedTime: payRows[i][8],
+      manager: payRows[i][9],
+      rejectionReason: payRows[i][10],
+    };
+  }
+
+  const teams = [];
+  for (let i = 1; i < regRows.length; i++) {
+    const regId = regRows[i][0];
+    teams.push({
+      registrationId: regId,
+      mode: regRows[i][2],
+      teamName: regRows[i][3],
+      leaderName: regRows[i][4],
+      leaderPhone: regRows[i][5],
+      players: safeJsonParse_(regRows[i][6], []),
+      subName: regRows[i][7],
+      subUid: regRows[i][8],
+      status: regRows[i][9],
+      createdTime: regRows[i][10],
+      payment: paymentsByReg[regId] || null,
+    });
+  }
+
+  const logs = [];
+  for (let i = Math.max(1, logRows.length - 40); i < logRows.length; i++) {
+    logs.push({
+      logId: logRows[i][0],
+      manager: logRows[i][1],
+      action: logRows[i][2],
+      target: logRows[i][3],
+      details: logRows[i][4],
+      timestamp: logRows[i][5],
+    });
+  }
+
+  return {
+    ok: true,
+    data: {
+      manager: { email: session.email, role: session.role },
+      config: cfg,
+      room: room,
+      slotCounts: getSlotCounts_(),
+      teams: teams.reverse(),
+      logs: logs.reverse(),
+    },
+  };
+}
+
+function handleManagerDecidePayment_(sessionToken, payload) {
+  const session = requireManagerSession_(sessionToken);
+  const lock = LockService.getScriptLock();
+  lock.waitLock(15000);
+
+  try {
+    const paymentId = String(payload.paymentId || '');
+    const decision = String(payload.decision || '').toUpperCase();
+    const rejectionReason = sanitizeText_(payload.rejectionReason || '', 200);
+
+    if (decision !== 'APPROVED' && decision !== 'REJECTED') {
+      return { ok: false, error: 'Decision must be APPROVED or REJECTED.' };
+    }
+    if (decision === 'REJECTED' && !rejectionReason) {
+      return { ok: false, error: 'A rejection reason is required.' };
+    }
+
+    const ss = SpreadsheetApp.getActiveSpreadsheet();
+    const paySheet = ss.getSheetByName(SHEET_NAMES.PAYMENTS);
+    const regSheet = ss.getSheetByName(SHEET_NAMES.REGISTRATIONS);
+    const payRows = paySheet.getDataRange().getValues();
+    const regRows = regSheet.getDataRange().getValues();
+
+    let targetPayRow = -1;
+    let regId = '';
+    for (let i = 1; i < payRows.length; i++) {
+      if (payRows[i][0] === paymentId) {
+        targetPayRow = i + 1;
+        regId = payRows[i][1];
+        break;
+      }
+    }
+
+    if (targetPayRow === -1) {
+      return { ok: false, error: 'Payment record not found.' };
+    }
+
+    const now = new Date().toISOString();
+    paySheet.getRange(targetPayRow, 7, 1, 5).setValues([
+      [decision, payRows[targetPayRow - 1][7], now, session.email, decision === 'REJECTED' ? rejectionReason : ''],
+    ]);
+
+    for (let j = 1; j < regRows.length; j++) {
+      if (regRows[j][0] === regId) {
+        regSheet.getRange(j + 1, 10).setValue(decision);
+        regSheet.getRange(j + 1, 12).setValue(now);
+        break;
+      }
+    }
+
+    appendLog_(
+      session.email,
+      'PAYMENT_' + decision,
+      paymentId,
+      'Reg: ' + regId + (rejectionReason ? ' | Reason: ' + rejectionReason : '')
+    );
+
+    return { ok: true };
+  } finally {
+    lock.releaseLock();
+  }
+}
+
+function handleManagerUpdateConfig_(sessionToken, payload) {
+  const session = requireManagerSession_(sessionToken);
+  const allowedKeys = [
+    'tournament_name',
+    'organizer_name',
+    'description',
+    'registration_status',
+    'tournament_start_iso',
+    'enabled_modes',
+    'entry_fee_solo',
+    'entry_fee_duo',
+    'entry_fee_squad',
+    'max_slots_solo',
+    'max_slots_duo',
+    'max_slots_squad',
+    'prize_pool',
+    'bkash_number',
+    'nagad_number',
+    'payment_instructions',
+    'rules_text',
+    'contact_info',
+    'announcement',
+    'hero_banner_url',
+    'event_logo_url',
+  ];
+
+  const ss = SpreadsheetApp.getActiveSpreadsheet();
+  const sheet = ss.getSheetByName(SHEET_NAMES.CONFIG);
+  const rows = sheet.getDataRange().getValues();
+  const now = new Date().toISOString();
+  const updates = payload.updates || {};
+
+  const rowMap = {};
+  for (let i = 1; i < rows.length; i++) {
+    rowMap[rows[i][0]] = i + 1;
+  }
+
+  let updatedCount = 0;
+  allowedKeys.forEach((key) => {
+    if (Object.prototype.hasOwnProperty.call(updates, key)) {
+      let val = String(updates[key] ?? '').trim();
+      if ((key === 'hero_banner_url' || key === 'event_logo_url') && val !== '') {
+        if (!val.startsWith('https://') && !val.startsWith('/images/')) {
+          throw userError_('Image URLs must use HTTPS or a local /images/ path.');
+        }
+      }
+      if (rowMap[key]) {
+        sheet.getRange(rowMap[key], 2, 1, 3).setValues([[val, now, session.email]]);
+      } else {
+        sheet.appendRow([key, val, now, session.email]);
+      }
+      updatedCount++;
+    }
+  });
+
+  appendLog_(session.email, 'UPDATE_CONFIG', 'TOURNAMENT_CONFIG', 'Updated ' + updatedCount + ' setting(s)');
+  return { ok: true };
+}
+
+function handleManagerUpdateRoom_(sessionToken, payload) {
+  const session = requireManagerSession_(sessionToken);
+  const roomId = sanitizeText_(payload.roomId || '', 40);
+  const password = sanitizeText_(payload.password || '', 40);
+  const releaseTime = String(payload.releaseTime || '').trim();
+
+  if (!releaseTime || isNaN(Date.parse(releaseTime))) {
+    return { ok: false, error: 'Valid ISO release timestamp is required.' };
+  }
+
+  const ss = SpreadsheetApp.getActiveSpreadsheet();
+  const sheet = ss.getSheetByName(SHEET_NAMES.ROOM);
+  const now = new Date().toISOString();
+
+  sheet.getRange(2, 1, 1, 5).setValues([[roomId, password, releaseTime, now, session.email]]);
+  appendLog_(session.email, 'UPDATE_ROOM', 'ROOM_CREDENTIALS', 'Updated room credentials / release time');
+  return { ok: true };
+}
+
+function handleManagerExportCsv_(sessionToken, payload) {
+  const session = requireManagerSession_(sessionToken);
+  const modeFilter = String(payload.mode || 'ALL').toUpperCase();
+  const statusFilter = String(payload.status || 'ALL').toUpperCase();
+
+  const overview = handleManagerOverview_(sessionToken);
+  const filtered = overview.data.teams.filter((t) => {
+    const modeOk = modeFilter === 'ALL' || t.mode === modeFilter;
+    const payStatus = t.payment ? t.payment.status : 'NONE';
+    const statusOk = statusFilter === 'ALL' || payStatus === statusFilter;
+    return modeOk && statusOk;
+  });
+
+  const csvHeader = [
+    'Registration ID',
+    'Mode',
+    'Team Name',
+    'Leader Name',
+    'Leader Phone',
+    'Players (IGN:UID)',
+    'Sub (IGN:UID)',
+    'Payment Method',
+    'Sender Phone',
+    'Transaction ID',
+    'Amount',
+    'Status',
+    'Created Time',
+  ];
+
+  const lines = [csvHeader.map(escapeCsv_).join(',')];
+  filtered.forEach((t) => {
+    const pStr = (t.players || []).map((p) => p.name + ':' + p.uid).join(' | ');
+    const sStr = t.subName ? t.subName + ':' + t.subUid : '';
+    const row = [
+      t.registrationId,
+      t.mode,
+      t.teamName,
+      t.leaderName,
+      t.leaderPhone,
+      pStr,
+      sStr,
+      t.payment ? t.payment.method : '',
+      t.payment ? t.payment.senderPhone : '',
+      t.payment ? t.payment.transactionId : '',
+      t.payment ? t.payment.amount : '',
+      t.payment ? t.payment.status : t.status,
+      t.createdTime,
+    ];
+    lines.push(row.map(escapeCsv_).join(','));
+  });
+
+  appendLog_(session.email, 'EXPORT_CSV', 'TEAM_REGISTRATIONS', 'Exported ' + filtered.length + ' rows');
+  return { ok: true, data: { csv: lines.join('\n'), count: filtered.length } };
+}
+
+function verifyTeamCredentials_(rawCode, rawPhone) {
+  const code = String(rawCode || '').trim().toUpperCase();
+  const phone = normalizeBdPhone_(rawPhone);
+  if (!code || !phone) return null;
+
+  const targetHash = sha256Hex_(code);
+  const ss = SpreadsheetApp.getActiveSpreadsheet();
+  const regRows = ss.getSheetByName(SHEET_NAMES.REGISTRATIONS).getDataRange().getValues();
+  const payRows = ss.getSheetByName(SHEET_NAMES.PAYMENTS).getDataRange().getValues();
+
+  let matchedReg = null;
+  for (let i = 1; i < regRows.length; i++) {
+    if (constantTimeEqual_(String(regRows[i][1]), targetHash) && String(regRows[i][5]) === phone) {
+      matchedReg = {
+        registrationId: regRows[i][0],
+        mode: regRows[i][2],
+        teamName: regRows[i][3],
+        leaderName: regRows[i][4],
+        leaderPhone: regRows[i][5],
+        players: safeJsonParse_(regRows[i][6], []),
+        subName: regRows[i][7],
+        subUid: regRows[i][8],
+        status: regRows[i][9],
+        createdTime: regRows[i][10],
+      };
+      break;
+    }
+  }
+
+  if (!matchedReg) return null;
+
+  let matchedPay = { status: 'PENDING', paymentId: '', method: '', transactionId: '', amount: 0, rejectionReason: '' };
+  for (let j = 1; j < payRows.length; j++) {
+    if (payRows[j][1] === matchedReg.registrationId) {
+      matchedPay = {
+        paymentId: payRows[j][0],
+        method: payRows[j][2],
+        transactionId: payRows[j][4],
+        amount: payRows[j][5],
+        status: payRows[j][6],
+        rejectionReason: payRows[j][10],
+      };
+      break;
+    }
+  }
+
+  return { reg: matchedReg, payment: matchedPay };
+}
+
+function requireManagerSession_(token) {
+  if (!token) throw userError_('Authentication required.');
+  const raw = CacheService.getScriptCache().get('SESSION_' + token);
+  if (!raw) throw userError_('Session expired or invalid. Please log in again.');
+  const session = JSON.parse(raw);
+  if (Date.now() > session.expiresAt) {
+    CacheService.getScriptCache().remove('SESSION_' + token);
+    throw userError_('Session expired.');
+  }
+  return session;
+}
+
+function userError_(message) {
+  const err = new Error(message);
+  err.isUserFacing = true;
+  return err;
+}
+
+function getConfigMap_() {
+  const ss = SpreadsheetApp.getActiveSpreadsheet();
+  const rows = ss.getSheetByName(SHEET_NAMES.CONFIG).getDataRange().getValues();
+  const map = {};
+  for (let i = 1; i < rows.length; i++) {
+    if (rows[i][0]) map[String(rows[i][0]).trim()] = String(rows[i][1] ?? '');
+  }
+  return map;
+}
+
+function getSlotCounts_() {
+  const ss = SpreadsheetApp.getActiveSpreadsheet();
+  const rows = ss.getSheetByName(SHEET_NAMES.REGISTRATIONS).getDataRange().getValues();
+  const counts = { SOLO: 0, DUO: 0, SQUAD: 0 };
+  for (let i = 1; i < rows.length; i++) {
+    const mode = String(rows[i][2]).toUpperCase();
+    const status = String(rows[i][9]).toUpperCase();
+    if (status !== 'REJECTED' && Object.prototype.hasOwnProperty.call(counts, mode)) {
+      counts[mode]++;
+    }
+  }
+  return counts;
+}
+
+function getRoomRow_() {
+  const ss = SpreadsheetApp.getActiveSpreadsheet();
+  const rows = ss.getSheetByName(SHEET_NAMES.ROOM).getDataRange().getValues();
+  if (rows.length < 2) return { roomId: '', password: '', releaseTime: '' };
+  return {
+    roomId: String(rows[1][0] || ''),
+    password: String(rows[1][1] || ''),
+    releaseTime: String(rows[1][2] || ''),
+    updateTime: String(rows[1][3] || ''),
+    updater: String(rows[1][4] || ''),
+  };
+}
+
+function appendLog_(manager, action, target, details) {
+  const ss = SpreadsheetApp.getActiveSpreadsheet();
+  const sheet = ss.getSheetByName(SHEET_NAMES.LOGS);
+  const logId = 'LOG-' + generateRandomHex_(6).toUpperCase();
+  sheet.appendRow([logId, manager, action, target, details, new Date().toISOString()]);
+}
+
+function checkRateLimit_(bucketKey, maxHits, windowSeconds) {
+  const cache = CacheService.getScriptCache();
+  const current = Number(cache.get(bucketKey) || '0');
+  if (current >= maxHits) {
+    throw userError_('Too many requests. Please wait a few minutes and try again.');
+  }
+  cache.put(bucketKey, String(current + 1), windowSeconds);
+}
+
+function normalizeBdPhone_(input) {
+  const digits = String(input || '').replace(/[^\d]/g, '');
+  if (/^01[3-9]\d{8}$/.test(digits)) return digits;
+  if (/^8801[3-9]\d{8}$/.test(digits)) return '0' + digits.slice(3);
+  return '';
+}
+
+function sanitizeUid_(input) {
+  const digits = String(input || '').replace(/[^\d]/g, '');
+  return /^\d{8,12}$/.test(digits) ? digits : '';
+}
+
+function sanitizeTrxId_(input) {
+  const clean = String(input || '').trim().toUpperCase();
+  return /^[A-Z0-9]{6,20}$/.test(clean) ? clean : '';
+}
+
+function sanitizeText_(input, maxLen) {
+  return String(input || '')
+    .replace(/[\r\n\t]+/g, ' ')
+    .replace(/^[=+\-@]+/, '')
+    .trim()
+    .slice(0, maxLen);
+}
+
+function generateRandomHex_(byteLen) {
+  const chars = '0123456789abcdef';
+  let out = '';
+  for (let i = 0; i < byteLen * 2; i++) {
+    const uuidNibbles = Utilities.getUuid().replace(/-/g, '');
+    const idx = (Math.floor(Math.random() * 16) ^ parseInt(uuidNibbles[i % 32], 16)) & 15;
+    out += chars[idx];
+  }
+  return out;
+}
+
+function generateTeamCode_() {
+  const alphabet = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+  let code = 'FF-';
+  for (let i = 0; i < 8; i++) {
+    if (i === 4) code += '-';
+    const uuidByte = parseInt(Utilities.getUuid().replace(/-/g, '').slice(i * 2, i * 2 + 2), 16);
+    const idx = (Math.floor(Math.random() * alphabet.length) + uuidByte) % alphabet.length;
+    code += alphabet[idx];
+  }
+  return code;
+}
+
+function sha256Hex_(value) {
+  const raw = Utilities.computeDigest(Utilities.DigestAlgorithm.SHA_256, value, Utilities.Charset.UTF_8);
+  return raw.map((b) => ('0' + ((b < 0 ? b + 256 : b).toString(16))).slice(-2)).join('');
+}
+
+function hashPassword_(plainPassword, salt) {
+  let acc = salt + ':' + plainPassword;
+  for (let i = 0; i < 1500; i++) {
+    acc = sha256Hex_(acc + ':' + salt);
+  }
+  return acc;
+}
+
+function constantTimeEqual_(a, b) {
+  if (a.length !== b.length) return false;
+  let diff = 0;
+  for (let i = 0; i < a.length; i++) {
+    diff |= a.charCodeAt(i) ^ b.charCodeAt(i);
+  }
+  return diff === 0;
+}
+
+function escapeCsv_(val) {
+  const str = String(val ?? '').replace(/"/g, '""');
+  return '"' + str + '"';
+}
+
+function safeJsonParse_(str, fallback) {
+  try {
+    return JSON.parse(str);
+  } catch (e) {
+    return fallback;
+  }
+}
+
+function jsonResponse_(obj) {
+  return ContentService.createTextOutput(JSON.stringify(obj)).setMimeType(ContentService.MimeType.JSON);
+}
