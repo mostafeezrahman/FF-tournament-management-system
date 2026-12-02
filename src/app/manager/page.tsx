@@ -87,6 +87,8 @@ export default function ManagerDashboardPage() {
   }, [router]);
 
   useEffect(() => {
+    // The dashboard must fetch its external overview once when the route mounts.
+    // eslint-disable-next-line react-hooks/set-state-in-effect
     loadOverview();
   }, [loadOverview]);
 

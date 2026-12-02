@@ -8,13 +8,27 @@ interface CountdownTimerProps {
 }
 
 export function CountdownTimer({ targetIso, variant = 'default' }: CountdownTimerProps) {
-  const [timeLeft, setTimeLeft] = useState<{ days: number; hours: number; minutes: number; seconds: number; expired: boolean } | null>(null);
+  const [timeLeft, setTimeLeft] = useState<{ days: number; hours: number; minutes: number; seconds: number; expired: boolean } | null>(() => {
+    const targetMs = Date.parse(targetIso);
+    if (isNaN(targetMs)) return null;
+
+    const diff = targetMs - Date.now();
+    if (diff <= 0) return { days: 0, hours: 0, minutes: 0, seconds: 0, expired: true };
+
+    return {
+      days: Math.floor(diff / (1000 * 60 * 60 * 24)),
+      hours: Math.floor((diff / (1000 * 60 * 60)) % 24),
+      minutes: Math.floor((diff / (1000 * 60)) % 60),
+      seconds: Math.floor((diff / 1000) % 60),
+      expired: false,
+    };
+  });
 
   useEffect(() => {
     const targetMs = Date.parse(targetIso);
     if (isNaN(targetMs)) {
-      setTimeLeft(null);
-      return;
+      const invalidUpdate = setTimeout(() => setTimeLeft(null), 0);
+      return () => clearTimeout(invalidUpdate);
     }
 
     const update = () => {
@@ -32,9 +46,12 @@ export function CountdownTimer({ targetIso, variant = 'default' }: CountdownTime
       });
     };
 
-    update();
+    const initialUpdate = setTimeout(update, 0);
     const timer = setInterval(update, 1000);
-    return () => clearInterval(timer);
+    return () => {
+      clearTimeout(initialUpdate);
+      clearInterval(timer);
+    };
   }, [targetIso]);
 
   if (!timeLeft) {

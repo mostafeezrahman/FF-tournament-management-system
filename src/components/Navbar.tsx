@@ -28,9 +28,12 @@ export function Navbar({ tournamentName, eventLogoUrl, overlay = false }: Navbar
           }`}
         >
           {customLogo ? (
-            <img
+            <Image
               src={customLogo}
               alt={`${tournamentName || 'BBC Esports'} logo`}
+              width={36}
+              height={36}
+              sizes="36px"
               className="h-9 w-9 object-contain rounded border border-red-500/30 bg-arena-900 p-1"
             />
           ) : (
