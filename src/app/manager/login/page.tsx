@@ -39,14 +39,14 @@ export default function ManagerLoginPage() {
 
   return (
     <div className="min-h-screen flex items-center justify-center px-4 broadcast-grid">
-      <div className="w-full max-w-md bg-arena-900 border border-teal-500/30 rounded-lg p-6 sm:p-8 shadow-2xl space-y-6">
+      <div className="clip-corner w-full max-w-md bg-arena-900 border border-red-500/30 p-6 sm:p-8 shadow-2xl space-y-6">
         <div className="space-y-2">
-          <div className="inline-flex items-center gap-2 text-volt-400 text-xs font-bold uppercase tracking-widest">
+          <div className="inline-flex items-center gap-2 text-volt-400 text-xs font-mono font-bold uppercase tracking-widest">
             <ShieldCheck className="w-4 h-4" />
             RESTRICTED ORGANIZER ACCESS
           </div>
           <h1 className="font-display text-3xl uppercase font-bold text-white">Control Room Login</h1>
-          <p className="text-xs text-slate-400">
+          <p className="text-xs text-zinc-400">
             Sign in with an active manager account provisioned in the private tournament spreadsheet.
           </p>
         </div>
@@ -92,7 +92,7 @@ export default function ManagerLoginPage() {
           <button
             type="submit"
             disabled={loading}
-            className="w-full bg-volt-400 hover:bg-volt-500 disabled:opacity-50 text-arena-950 font-display font-bold uppercase tracking-wider py-3 rounded text-base transition-colors"
+            className="clip-cta w-full bg-volt-500 hover:bg-volt-400 disabled:opacity-50 text-white font-display font-bold uppercase tracking-wider py-3 text-base shadow-[0_0_20px_rgba(225,29,56,0.35)] transition-colors"
           >
             {loading ? 'Authenticating...' : 'Enter Control Room'}
           </button>

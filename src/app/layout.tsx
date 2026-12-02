@@ -1,28 +1,67 @@
 import type { Metadata } from 'next';
-import { Barlow, Oswald } from 'next/font/google';
+import { Archivo_Black } from 'next/font/google';
+import localFont from 'next/font/local';
 import './globals.css';
 
-const oswald = Oswald({
+const archivoBlack = Archivo_Black({
   subsets: ['latin'],
-  weight: ['500', '600', '700'],
-  variable: '--font-oswald',
+  weight: '400',
+  variable: '--font-booyah',
+  display: 'swap',
 });
 
-const barlow = Barlow({
-  subsets: ['latin'],
-  weight: ['400', '500', '600', '700'],
-  variable: '--font-barlow',
+const spaceGrotesk = localFont({
+  src: '../../public/fonts/Space_Grotesk/SpaceGrotesk-SemiBold.ttf',
+  weight: '600',
+  style: 'normal',
+  variable: '--font-space-grotesk',
+  display: 'swap',
+});
+
+const spaceMono = localFont({
+  src: [
+    {
+      path: '../../public/fonts/Space_Mono/SpaceMono-Regular.ttf',
+      weight: '400',
+      style: 'normal',
+    },
+    {
+      path: '../../public/fonts/Space_Mono/SpaceMono-Italic.ttf',
+      weight: '400',
+      style: 'italic',
+    },
+    {
+      path: '../../public/fonts/Space_Mono/SpaceMono-Bold.ttf',
+      weight: '700',
+      style: 'normal',
+    },
+    {
+      path: '../../public/fonts/Space_Mono/SpaceMono-BoldItalic.ttf',
+      weight: '700',
+      style: 'italic',
+    },
+  ],
+  variable: '--font-space-mono',
+  display: 'swap',
 });
 
 export const metadata: Metadata = {
-  title: 'Community Esports Arena — Free Fire Tournament Portal',
+  title: 'Baliadangi Booyah Community — Free Fire Tournament Portal',
   description: 'Official community tournament registration, payment verification, and match room portal.',
+  icons: {
+    icon: '/images/logos/bbc-icon.png',
+    shortcut: '/images/logos/bbc-icon.png',
+    apple: '/images/logos/bbc-icon.png',
+  },
 };
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
-    <html lang="en" className={`${oswald.variable} ${barlow.variable}`}>
-      <body className="font-sans antialiased bg-arena-950 text-slate-100 min-h-screen flex flex-col">
+    <html
+      lang="en"
+      className={`${archivoBlack.variable} ${spaceGrotesk.variable} ${spaceMono.variable}`}
+    >
+      <body className="font-sans antialiased bg-arena-950 text-zinc-100 min-h-screen flex flex-col">
         {children}
       </body>
     </html>

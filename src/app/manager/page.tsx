@@ -186,10 +186,10 @@ export default function ManagerDashboardPage() {
 
   return (
     <div className="min-h-screen bg-arena-950 text-slate-100">
-      <header className="border-b border-slate-800 bg-arena-900">
+      <header className="border-b border-red-950/60 bg-arena-900">
         <div className="max-w-7xl mx-auto px-4 h-16 flex items-center justify-between gap-4">
           <div>
-            <span className="text-[11px] font-bold uppercase tracking-widest text-volt-400 block">
+            <span className="text-[11px] font-mono font-bold uppercase tracking-widest text-volt-400 block">
               ORGANIZER CONTROL ROOM
             </span>
             <span className="font-display text-lg font-bold uppercase text-white">
@@ -221,19 +221,19 @@ export default function ManagerDashboardPage() {
 
       <main className="max-w-7xl mx-auto px-4 py-6 space-y-6">
         {bannerMsg && (
-          <div className="bg-volt-500/15 border border-volt-400/40 text-volt-300 px-4 py-3 rounded text-sm">
+          <div className="bg-volt-500/15 border border-volt-400/40 text-zinc-100 px-4 py-3 rounded text-sm">
             {bannerMsg}
           </div>
         )}
 
         <div className="grid grid-cols-2 lg:grid-cols-5 gap-3">
-          <div className="bg-arena-900 border border-slate-800 rounded p-4">
-            <div className="text-xs uppercase text-slate-400">Pending Review</div>
+          <div className="bg-arena-900 border border-zinc-800 rounded p-4">
+            <div className="text-xs uppercase text-zinc-400">Pending Review</div>
             <div className="font-display text-3xl font-bold text-trophy-400 mt-1">{pendingCount}</div>
           </div>
-          <div className="bg-arena-900 border border-slate-800 rounded p-4">
-            <div className="text-xs uppercase text-slate-400">Approved Teams</div>
-            <div className="font-display text-3xl font-bold text-volt-400 mt-1">{approvedCount}</div>
+          <div className="bg-arena-900 border border-zinc-800 rounded p-4">
+            <div className="text-xs uppercase text-zinc-400">Approved Teams</div>
+            <div className="font-display text-3xl font-bold text-emerald-400 mt-1">{approvedCount}</div>
           </div>
           <div className="bg-arena-900 border border-slate-800 rounded p-4">
             <div className="text-xs uppercase text-slate-400">Solo Slots</div>
@@ -268,10 +268,10 @@ export default function ManagerDashboardPage() {
                 key={item.id}
                 type="button"
                 onClick={() => setTab(item.id as typeof tab)}
-                className={`inline-flex items-center gap-2 px-4 py-2 rounded text-xs font-bold uppercase tracking-wider ${
+                className={`inline-flex items-center gap-2 px-4 py-2 rounded text-xs font-bold uppercase tracking-wider transition-colors ${
                   tab === item.id
-                    ? 'bg-volt-400 text-arena-950'
-                    : 'bg-arena-900 text-slate-300 hover:text-white border border-slate-800'
+                    ? 'bg-volt-500 text-white'
+                    : 'bg-arena-900 text-zinc-300 hover:text-white border border-zinc-800'
                 }`}
               >
                 <Icon className="w-4 h-4" />
@@ -381,7 +381,7 @@ export default function ManagerDashboardPage() {
                         <span
                           className={`inline-block px-2.5 py-0.5 rounded text-xs font-bold uppercase ${
                             t.payment?.status === 'APPROVED'
-                              ? 'bg-volt-500/20 text-volt-400'
+                              ? 'bg-emerald-500/20 text-emerald-400'
                               : t.payment?.status === 'REJECTED'
                               ? 'bg-rose-500/20 text-rose-300'
                               : 'bg-trophy-500/20 text-trophy-400'
@@ -400,7 +400,7 @@ export default function ManagerDashboardPage() {
                               type="button"
                               disabled={saving || t.payment.status === 'APPROVED'}
                               onClick={() => handleDecision(t.payment!.paymentId, 'APPROVED')}
-                              className="inline-flex items-center gap-1 bg-volt-500/20 hover:bg-volt-500/30 disabled:opacity-40 text-volt-300 border border-volt-400/40 px-2.5 py-1.5 rounded text-xs font-bold"
+                              className="inline-flex items-center gap-1 bg-emerald-500/20 hover:bg-emerald-500/30 disabled:opacity-40 text-emerald-300 border border-emerald-400/40 px-2.5 py-1.5 rounded text-xs font-bold"
                             >
                               <Check className="w-3.5 h-3.5" />
                               Approve
@@ -476,7 +476,7 @@ export default function ManagerDashboardPage() {
             <button
               type="submit"
               disabled={saving}
-              className="bg-volt-400 hover:bg-volt-500 text-arena-950 font-display font-bold uppercase tracking-wider px-6 py-2.5 rounded text-sm"
+              className="bg-volt-500 hover:bg-volt-400 text-white font-display font-bold uppercase tracking-wider px-6 py-2.5 rounded text-sm transition-colors"
             >
               {saving ? 'Saving...' : 'Save Room Settings'}
             </button>
@@ -542,7 +542,7 @@ export default function ManagerDashboardPage() {
             <button
               type="submit"
               disabled={saving}
-              className="bg-volt-400 hover:bg-volt-500 text-arena-950 font-display font-bold uppercase tracking-wider px-6 py-3 rounded text-sm"
+              className="bg-volt-500 hover:bg-volt-400 text-white font-display font-bold uppercase tracking-wider px-6 py-3 rounded text-sm transition-colors"
             >
               {saving ? 'Updating Sheet...' : 'Publish Changes to Live Site'}
             </button>

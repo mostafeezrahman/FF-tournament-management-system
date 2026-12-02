@@ -110,10 +110,10 @@ export function RegistrationForm({ config }: { config: PublicTournamentConfig })
   };
 
   return (
-    <div className="bg-arena-900 border border-teal-500/25 rounded-lg p-5 sm:p-8 space-y-6">
-      <div className="flex items-center justify-between border-b border-slate-800 pb-4">
+    <div className="bg-arena-900 border border-red-500/25 rounded-lg p-5 sm:p-8 space-y-6">
+      <div className="flex items-center justify-between border-b border-zinc-800 pb-4">
         <div>
-          <span className="text-xs font-bold uppercase tracking-widest text-volt-400">
+          <span className="text-xs font-mono font-bold uppercase tracking-widest text-volt-400">
             STEP {step} OF 4
           </span>
           <h2 className="font-display text-2xl sm:text-3xl uppercase font-bold text-white">
@@ -124,7 +124,7 @@ export function RegistrationForm({ config }: { config: PublicTournamentConfig })
           </h2>
         </div>
         <div className="text-right">
-          <div className="text-xs uppercase text-slate-400">Entry Fee</div>
+          <div className="text-xs uppercase text-zinc-400">Entry Fee</div>
           <div className="font-display text-xl font-bold text-trophy-400">{expectedFee} BDT</div>
         </div>
       </div>
@@ -282,7 +282,7 @@ export function RegistrationForm({ config }: { config: PublicTournamentConfig })
                 setError(null);
                 setStep(2);
               }}
-              className="inline-flex items-center gap-2 bg-volt-400 hover:bg-volt-500 text-arena-950 font-display font-bold uppercase tracking-wider px-6 py-2.5 rounded"
+              className="inline-flex items-center gap-2 bg-volt-500 hover:bg-volt-400 text-white font-display font-bold uppercase tracking-wider px-6 py-2.5 rounded transition-colors"
             >
               Review Roster
               <ArrowRight className="w-4 h-4" />
@@ -293,34 +293,34 @@ export function RegistrationForm({ config }: { config: PublicTournamentConfig })
 
       {step === 2 && (
         <div className="space-y-5">
-          <div className="bg-arena-950 border border-slate-800 rounded p-4 space-y-3 text-sm">
+          <div className="bg-arena-950 border border-zinc-800 rounded p-4 space-y-3 text-sm">
             <div className="flex justify-between">
-              <span className="text-slate-400">Mode:</span>
+              <span className="text-zinc-400">Mode:</span>
               <span className="font-bold text-volt-400">{mode}</span>
             </div>
             {mode !== 'SOLO' && (
               <div className="flex justify-between">
-                <span className="text-slate-400">Team Name:</span>
+                <span className="text-zinc-400">Team Name:</span>
                 <span className="font-semibold text-white">{teamName || '—'}</span>
               </div>
             )}
             <div className="flex justify-between">
-              <span className="text-slate-400">Captain & Phone:</span>
+              <span className="text-zinc-400">Captain & Phone:</span>
               <span className="font-semibold text-white">{leaderName} ({leaderPhone})</span>
             </div>
-            <div className="border-t border-slate-800 pt-2">
-              <div className="text-xs uppercase text-slate-400 mb-1.5">Players</div>
+            <div className="border-t border-zinc-800 pt-2">
+              <div className="text-xs uppercase text-zinc-400 mb-1.5">Players</div>
               <ul className="space-y-1">
                 {activePlayers.map((p, i) => (
-                  <li key={i} className="flex justify-between text-slate-200">
+                  <li key={i} className="flex justify-between text-zinc-200">
                     <span>{i + 1}. {p.name || 'Missing IGN'}</span>
-                    <span className="font-mono text-xs text-slate-400">UID: {p.uid || 'Missing'}</span>
+                    <span className="font-mono text-xs text-zinc-400">UID: {p.uid || 'Missing'}</span>
                   </li>
                 ))}
                 {subName && (
-                  <li className="flex justify-between text-slate-300 pt-1 border-t border-slate-800/70">
+                  <li className="flex justify-between text-zinc-300 pt-1 border-t border-zinc-800/70">
                     <span>Sub: {subName}</span>
-                    <span className="font-mono text-xs text-slate-400">UID: {subUid}</span>
+                    <span className="font-mono text-xs text-zinc-400">UID: {subUid}</span>
                   </li>
                 )}
               </ul>
@@ -331,7 +331,7 @@ export function RegistrationForm({ config }: { config: PublicTournamentConfig })
             <button
               type="button"
               onClick={() => setStep(1)}
-              className="inline-flex items-center gap-1.5 text-sm font-semibold text-slate-300 hover:text-white px-4 py-2"
+              className="inline-flex items-center gap-1.5 text-sm font-semibold text-zinc-300 hover:text-white px-4 py-2"
             >
               <ArrowLeft className="w-4 h-4" />
               Edit Details
@@ -342,7 +342,7 @@ export function RegistrationForm({ config }: { config: PublicTournamentConfig })
                 setError(null);
                 setStep(3);
               }}
-              className="inline-flex items-center gap-2 bg-volt-400 hover:bg-volt-500 text-arena-950 font-display font-bold uppercase tracking-wider px-6 py-2.5 rounded"
+              className="inline-flex items-center gap-2 bg-volt-500 hover:bg-volt-400 text-white font-display font-bold uppercase tracking-wider px-6 py-2.5 rounded transition-colors"
             >
               Proceed to Payment
               <ArrowRight className="w-4 h-4" />
@@ -441,7 +441,7 @@ export function RegistrationForm({ config }: { config: PublicTournamentConfig })
               type="button"
               disabled={submitting}
               onClick={handleSubmit}
-              className="inline-flex items-center gap-2 bg-volt-400 hover:bg-volt-500 disabled:opacity-50 text-arena-950 font-display font-bold uppercase tracking-wider px-6 py-3 rounded"
+              className="inline-flex items-center gap-2 bg-volt-500 hover:bg-volt-400 disabled:opacity-50 text-white font-display font-bold uppercase tracking-wider px-6 py-3 rounded transition-colors"
             >
               {submitting ? 'Submitting Claim...' : 'Submit Registration & Claim'}
             </button>
@@ -451,13 +451,13 @@ export function RegistrationForm({ config }: { config: PublicTournamentConfig })
 
       {step === 4 && receipt && (
         <div className="space-y-5">
-          <div className="flex items-center gap-3 text-volt-400">
+          <div className="flex items-center gap-3 text-emerald-400">
             <CheckCircle2 className="w-7 h-7 shrink-0" />
             <div>
               <h3 className="font-display text-xl uppercase font-bold text-white">
                 Slot Reserved — Payment Pending Review
               </h3>
-              <p className="text-xs text-slate-400">Registration ID: {receipt.registrationId}</p>
+              <p className="text-xs text-zinc-400">Registration ID: {receipt.registrationId}</p>
             </div>
           </div>
 
@@ -465,14 +465,14 @@ export function RegistrationForm({ config }: { config: PublicTournamentConfig })
             <div className="text-xs font-bold uppercase tracking-widest text-trophy-400">
               SAVE YOUR PRIVATE TEAM CODE NOW (SHOWN ONCE ONLY)
             </div>
-            <div className="flex items-center justify-between gap-3 bg-arena-900 border border-slate-700 rounded px-4 py-3">
+            <div className="flex items-center justify-between gap-3 bg-arena-900 border border-zinc-700 rounded px-4 py-3">
               <code className="font-mono text-xl sm:text-2xl font-bold text-white tracking-wider">
                 {receipt.teamCode}
               </code>
               <button
                 type="button"
                 onClick={copyTeamCode}
-                className="inline-flex items-center gap-1.5 bg-volt-400 hover:bg-volt-500 text-arena-950 text-xs font-bold uppercase px-3 py-2 rounded"
+                className="inline-flex items-center gap-1.5 bg-volt-500 hover:bg-volt-400 text-white text-xs font-bold uppercase px-3 py-2 rounded transition-colors"
               >
                 <Copy className="w-3.5 h-3.5" />
                 {copied ? 'Copied!' : 'Copy'}

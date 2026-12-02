@@ -1,151 +1,164 @@
-'use client';
-
-import { useState } from 'react';
 import Link from 'next/link';
-import { Calendar, Trophy, Users, ArrowRight } from 'lucide-react';
+import { ArrowRight, Clock, Ticket, Trophy } from 'lucide-react';
 import { PublicTournamentConfig } from '@/lib/types';
 import { CountdownTimer } from './CountdownTimer';
+import { HeroInteraction } from './hero/HeroInteraction';
+import { HeroBackground } from './hero/HeroBackground';
+import { HeroTypography } from './hero/HeroTypography';
+import { CharacterOverlay } from './hero/CharacterOverlay';
 
 export function HeroBanner({ config }: { config: PublicTournamentConfig }) {
-  const [imgError, setImgError] = useState(false);
+  const enabledFees = config.enabledModes
+    .map((m) => ({ mode: m, fee: config.fees[m] }))
+    .filter((item) => typeof item.fee === 'number' && item.fee >= 0);
 
-  const totalMax = config.enabledModes.reduce((sum, m) => sum + (config.maxSlots[m] || 0), 0);
-  const totalReg = config.enabledModes.reduce((sum, m) => sum + (config.registeredCounts[m] || 0), 0);
-  const remaining = Math.max(0, totalMax - totalReg);
-
-  const formattedDhakaDate = (() => {
-    const ms = Date.parse(config.tournamentStartIso);
-    if (isNaN(ms)) return 'Date TBA';
-    return new Intl.DateTimeFormat('en-GB', {
-      timeZone: 'Asia/Dhaka',
-      dateStyle: 'medium',
-      timeStyle: 'short',
-    }).format(new Date(ms)) + ' (BST / UTC+6)';
+  const entryFeeLabel = (() => {
+    if (enabledFees.length === 0) return 'TBA';
+    const values = enabledFees.map((f) => f.fee);
+    const min = Math.min(...values);
+    const max = Math.max(...values);
+    return min === max ? `${min} BDT` : `${min}–${max} BDT`;
   })();
 
-  const statusBadge =
+  const entryFeeSub =
+    enabledFees.length > 0
+      ? enabledFees.map((f) => `${f.mode.slice(0, 2)} ${f.fee}`).join(' • ')
+      : 'Check modes below';
+
+  const statusDot =
     config.registrationStatus === 'OPEN'
-      ? { text: 'REGISTRATION OPEN', cls: 'bg-volt-500/20 text-volt-400 border-volt-400/40' }
+      ? { label: 'OPEN', cls: 'bg-[#e11d38]/25 text-[#ff4d63] border-[#ff3b4e]/50' }
       : config.registrationStatus === 'CLOSED'
-      ? { text: 'REGISTRATION CLOSED', cls: 'bg-rose-500/20 text-rose-300 border-rose-400/40' }
-      : { text: 'EVENT SETUP IN PROGRESS', cls: 'bg-trophy-500/20 text-trophy-400 border-trophy-400/40' };
+      ? { label: 'CLOSED', cls: 'bg-zinc-800/80 text-zinc-300 border-zinc-600/50' }
+      : { label: 'SETUP', cls: 'bg-amber-500/15 text-amber-300 border-amber-400/40' };
 
   return (
-    <section className="relative overflow-hidden border-b border-teal-500/20 bg-arena-900">
-      {config.heroBannerUrl && !imgError ? (
-        <div className="absolute inset-0">
-          <img
-            src={config.heroBannerUrl}
-            alt={`${config.tournamentName} tournament banner`}
-            onError={() => setImgError(true)}
-            className="w-full h-full object-cover opacity-35"
-          />
-          <div className="absolute inset-0 bg-gradient-to-t from-arena-950 via-arena-950/75 to-arena-900/60" />
-        </div>
-      ) : (
-        <div className="absolute inset-0 broadcast-grid">
-          <div className="absolute -top-24 -left-24 w-96 h-96 rounded-full bg-volt-500/15 blur-3xl" />
-          <div className="absolute top-1/3 -right-20 w-80 h-80 rounded-full bg-trophy-500/10 blur-3xl" />
-          <div className="absolute inset-0 bg-gradient-to-b from-transparent via-arena-950/60 to-arena-950" />
-        </div>
-      )}
+    <HeroInteraction className="relative w-full overflow-hidden bg-[#050507] border-b border-red-900/40">
+      {/* Main cinematic stage: Background (z-0), Typography (z-1), Characters (z-2), Left Mini HUD (z-3) */}
+      <div className="relative w-full h-[440px] sm:h-[520px] md:h-[740px] lg:h-[100svh] lg:min-h-[700px] lg:max-h-[960px]">
+        <HeroBackground />
+        <HeroTypography />
+        <CharacterOverlay />
 
-      <div className="relative max-w-6xl mx-auto px-4 py-12 sm:py-16 lg:py-20 grid lg:grid-cols-12 gap-8 items-center">
-        <div className="lg:col-span-7 space-y-5">
-          <div className="flex flex-wrap items-center gap-3">
-            <span className={`inline-flex items-center gap-2 px-3 py-1 rounded border text-xs font-bold tracking-widest uppercase ${statusBadge.cls}`}>
-              <span className="h-2 w-2 rounded-full bg-current" />
-              {statusBadge.text}
+        {/* Desktop & Tablet Left Mini Section: Prize Pool, Entry Fee, Timer, CTA */}
+        <div
+          className="hidden md:block pointer-events-auto absolute left-6 lg:left-10 xl:left-14 bottom-[15%] lg:bottom-[15.5%] z-[3] w-[250px] lg:w-[285px] xl:w-[310px] clip-corner bg-black/65 backdrop-blur-md border border-red-500/35 p-3.5 lg:p-4 shadow-[0_12px_40px_rgba(0,0,0,0.8)] space-y-3 animate-hero-reveal"
+          style={{ animationDelay: '180ms' }}
+        >
+          <div className="flex items-center justify-between gap-2 border-b border-white/10 pb-2">
+            <span className="font-mono text-[10px] font-bold uppercase tracking-[0.16em] text-zinc-200 truncate">
+              {config.tournamentName}
             </span>
-            {config.organizerName && (
-              <span className="text-xs uppercase tracking-widest text-slate-400 font-semibold">
-                HOSTED BY {config.organizerName}
-              </span>
-            )}
+            <span className={`shrink-0 px-2 py-0.5 rounded border text-[9px] font-mono font-bold uppercase tracking-wider ${statusDot.cls}`}>
+              {statusDot.label}
+            </span>
           </div>
 
-          <h1 className="font-display text-4xl sm:text-6xl lg:text-7xl font-bold uppercase tracking-tight text-white leading-[0.95]">
-            {config.tournamentName}
-          </h1>
+          <div className="grid grid-cols-2 gap-2.5">
+            <div className="bg-black/65 border border-white/10 rounded p-2">
+              <div className="flex items-center gap-1 text-[10px] font-mono uppercase tracking-wider text-zinc-400">
+                <Trophy className="w-3 h-3 text-amber-400 shrink-0" />
+                Prize Pool
+              </div>
+              <div className="font-display text-base lg:text-lg font-bold text-amber-400 mt-0.5 truncate">
+                {config.prizePool || 'TBA'}
+              </div>
+            </div>
 
-          {config.description && (
-            <p className="text-slate-300 text-base sm:text-lg max-w-2xl leading-relaxed">
-              {config.description}
-            </p>
-          )}
+            <div className="bg-black/65 border border-white/10 rounded p-2">
+              <div className="flex items-center gap-1 text-[10px] font-mono uppercase tracking-wider text-zinc-400">
+                <Ticket className="w-3 h-3 text-[#ff3b4e] shrink-0" />
+                Entry Fee
+              </div>
+              <div className="font-display text-base lg:text-lg font-bold text-white mt-0.5 truncate">
+                {entryFeeLabel}
+              </div>
+              <div className="text-[9px] font-mono text-zinc-400 truncate">{entryFeeSub}</div>
+            </div>
+          </div>
 
-          <div className="flex flex-wrap items-center gap-4 pt-2">
+          <div className="space-y-1.5">
+            <div className="flex items-center gap-1.5 text-[10px] font-mono uppercase tracking-wider text-zinc-400">
+              <Clock className="w-3 h-3 text-[#ff3b4e]" />
+              Match Countdown
+            </div>
+            <CountdownTimer targetIso={config.tournamentStartIso} variant="crimson" />
+          </div>
+
+          <div className="pt-0.5 flex flex-col gap-1.5">
             {config.registrationStatus === 'OPEN' ? (
               <Link
                 href="/register"
-                className="clip-cta inline-flex items-center gap-2.5 bg-volt-400 hover:bg-volt-500 text-arena-950 font-display font-bold uppercase tracking-wider text-lg px-7 py-3.5 transition-transform active:scale-[0.99] focus:outline-none focus-visible:ring-2 focus-visible:ring-white"
+                className="clip-cta w-full inline-flex items-center justify-center gap-2 bg-[#e11d38] hover:bg-[#ff2a40] text-white font-display font-bold uppercase tracking-wider text-sm py-2.5 px-4 shadow-[0_0_24px_rgba(225,29,56,0.45)] transition-all active:scale-[0.99] focus:outline-none focus-visible:ring-2 focus-visible:ring-white"
               >
                 Join Tournament
-                <ArrowRight className="w-5 h-5" />
+                <ArrowRight className="w-4 h-4" />
               </Link>
             ) : (
               <Link
-                href="/register#lookup"
-                className="clip-cta inline-flex items-center gap-2 bg-arena-800 hover:bg-arena-700 border border-teal-500/30 text-white font-display font-bold uppercase tracking-wider text-base px-6 py-3.5 transition-colors"
+                href="/register"
+                className="clip-cta w-full inline-flex items-center justify-center gap-2 bg-[#e11d38] hover:bg-[#ff2a40] text-white font-display font-bold uppercase tracking-wider text-sm py-2.5 px-4 shadow-[0_0_20px_rgba(225,29,56,0.35)] transition-all focus:outline-none focus-visible:ring-2 focus-visible:ring-white"
               >
-                Check Team Status
+                Register & Status
+                <ArrowRight className="w-4 h-4" />
               </Link>
             )}
-            <Link
-              href="/register#lookup"
-              className="text-sm font-semibold uppercase tracking-wider text-volt-400 hover:text-white underline underline-offset-4 px-2 py-2"
-            >
-              Already Registered? Lookup Status
-            </Link>
-          </div>
-        </div>
-
-        <div className="lg:col-span-5">
-          <div className="clip-corner bg-arena-900/95 border border-teal-500/30 p-6 shadow-2xl space-y-5">
-            <div className="flex items-center justify-between border-b border-slate-800 pb-3">
-              <span className="font-display uppercase tracking-widest text-xs text-volt-400 font-bold">
-                LIVE MATCH BRIEFING
-              </span>
-              <span className="text-xs text-slate-400 font-mono">ASIA/DHAKA</span>
-            </div>
-
-            <div className="grid grid-cols-2 gap-4">
-              <div className="bg-arena-950/80 border border-slate-800 rounded p-3">
-                <div className="flex items-center gap-1.5 text-xs uppercase tracking-wider text-slate-400">
-                  <Trophy className="w-3.5 h-3.5 text-trophy-400" />
-                  Prize Pool
-                </div>
-                <div className="font-display text-2xl font-bold text-trophy-400 mt-1">
-                  {config.prizePool || 'TBA'}
-                </div>
-              </div>
-
-              <div className="bg-arena-950/80 border border-slate-800 rounded p-3">
-                <div className="flex items-center gap-1.5 text-xs uppercase tracking-wider text-slate-400">
-                  <Users className="w-3.5 h-3.5 text-volt-400" />
-                  Remaining Slots
-                </div>
-                <div className="font-display text-2xl font-bold text-white mt-1">
-                  {remaining} <span className="text-sm font-normal text-slate-400">/ {totalMax}</span>
-                </div>
-              </div>
-            </div>
-
-            <div className="space-y-1.5">
-              <div className="flex items-center gap-2 text-xs uppercase tracking-wider text-slate-400">
-                <Calendar className="w-3.5 h-3.5 text-volt-400" />
-                Kickoff Schedule
-              </div>
-              <p className="text-sm font-semibold text-white">{formattedDhakaDate}</p>
-            </div>
-
-            <div className="pt-1">
-              <div className="text-xs uppercase tracking-wider text-slate-400 mb-2">Countdown to Start</div>
-              <CountdownTimer targetIso={config.tournamentStartIso} />
-            </div>
           </div>
         </div>
       </div>
-    </section>
+
+      {/* Mobile Mini Section below the character floor (< md) */}
+      <div className="md:hidden relative z-[3] px-4 py-5 bg-gradient-to-b from-[#0b0306] via-[#070406] to-[#050507] border-t border-red-500/20">
+        <div className="clip-corner bg-black/65 border border-red-500/35 p-4 space-y-3.5">
+          <div className="flex items-center justify-between gap-2 border-b border-white/10 pb-2">
+            <span className="font-mono text-[11px] font-bold uppercase tracking-[0.16em] text-zinc-100 truncate">
+              {config.tournamentName}
+            </span>
+            <span className={`shrink-0 px-2 py-0.5 rounded border text-[9px] font-mono font-bold uppercase tracking-wider ${statusDot.cls}`}>
+              {statusDot.label}
+            </span>
+          </div>
+
+          <div className="grid grid-cols-2 gap-3">
+            <div className="bg-black/65 border border-white/10 rounded p-2.5">
+              <div className="flex items-center gap-1 text-[10px] font-mono uppercase tracking-wider text-zinc-400">
+                <Trophy className="w-3 h-3 text-amber-400" />
+                Prize Pool
+              </div>
+              <div className="font-display text-lg font-bold text-amber-400 mt-0.5">
+                {config.prizePool || 'TBA'}
+              </div>
+            </div>
+
+            <div className="bg-black/65 border border-white/10 rounded p-2.5">
+              <div className="flex items-center gap-1 text-[10px] font-mono uppercase tracking-wider text-zinc-400">
+                <Ticket className="w-3 h-3 text-[#ff3b4e]" />
+                Entry Fee
+              </div>
+              <div className="font-display text-lg font-bold text-white mt-0.5">
+                {entryFeeLabel}
+              </div>
+              <div className="text-[9px] font-mono text-zinc-400 truncate">{entryFeeSub}</div>
+            </div>
+          </div>
+
+          <div className="space-y-1.5">
+            <div className="flex items-center gap-1.5 text-[10px] font-mono uppercase tracking-wider text-zinc-400">
+              <Clock className="w-3 h-3 text-[#ff3b4e]" />
+              Match Countdown
+            </div>
+            <CountdownTimer targetIso={config.tournamentStartIso} variant="crimson" />
+          </div>
+
+          <Link
+            href="/register"
+            className="clip-cta w-full inline-flex items-center justify-center gap-2 bg-[#e11d38] hover:bg-[#ff2a40] text-white font-display font-bold uppercase tracking-wider text-sm py-3 px-4 shadow-[0_0_20px_rgba(225,29,56,0.4)]"
+          >
+            {config.registrationStatus === 'OPEN' ? 'Join Tournament' : 'Register & Status'}
+            <ArrowRight className="w-4 h-4" />
+          </Link>
+        </div>
+      </div>
+    </HeroInteraction>
   );
 }

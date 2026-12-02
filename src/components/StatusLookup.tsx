@@ -65,13 +65,13 @@ export function StatusLookup() {
   };
 
   return (
-    <div id="lookup" className="bg-arena-900 border border-slate-800 rounded-lg p-5 sm:p-8 space-y-6">
+    <div id="lookup" className="bg-arena-900 border border-red-950/60 rounded-lg p-5 sm:p-8 space-y-6">
       <div>
-        <span className="text-xs font-bold uppercase tracking-widest text-volt-400">PLAYER PORTAL</span>
+        <span className="text-xs font-mono font-bold uppercase tracking-widest text-volt-400">PLAYER PORTAL</span>
         <h2 className="font-display text-2xl sm:text-3xl uppercase font-bold text-white">
           Team Status & Room Credentials
         </h2>
-        <p className="text-sm text-slate-400 mt-1">
+        <p className="text-sm text-zinc-400 mt-1">
           Enter your one-time Team Code and registered captain mobile number.
         </p>
       </div>
@@ -84,7 +84,7 @@ export function StatusLookup() {
           onChange={(e) => setTeamCode(e.target.value.toUpperCase())}
           placeholder="Team Code (e.g., FF-XXXX-XXXX)"
           aria-label="Team Code"
-          className="bg-arena-950 border border-slate-700 focus:border-volt-400 rounded px-3.5 py-2.5 text-sm text-white font-mono uppercase outline-none"
+          className="bg-arena-950 border border-zinc-700 focus:border-volt-400 rounded px-3.5 py-2.5 text-sm text-white font-mono uppercase outline-none"
         />
         <input
           type="tel"
@@ -93,12 +93,12 @@ export function StatusLookup() {
           onChange={(e) => setLeaderPhone(e.target.value)}
           placeholder="Registered Phone (01XXXXXXXXX)"
           aria-label="Registered Phone Number"
-          className="bg-arena-950 border border-slate-700 focus:border-volt-400 rounded px-3.5 py-2.5 text-sm text-white outline-none"
+          className="bg-arena-950 border border-zinc-700 focus:border-volt-400 rounded px-3.5 py-2.5 text-sm text-white outline-none"
         />
         <button
           type="submit"
           disabled={loading}
-          className="inline-flex items-center justify-center gap-2 bg-volt-400 hover:bg-volt-500 disabled:opacity-50 text-arena-950 font-display font-bold uppercase tracking-wider px-5 py-2.5 rounded"
+          className="inline-flex items-center justify-center gap-2 bg-volt-500 hover:bg-volt-400 disabled:opacity-50 text-white font-display font-bold uppercase tracking-wider px-5 py-2.5 rounded transition-colors"
         >
           <Search className="w-4 h-4" />
           {loading ? 'Checking...' : 'Check Status'}
@@ -122,7 +122,7 @@ export function StatusLookup() {
             <span
               className={`px-3 py-1 rounded text-xs font-bold uppercase tracking-wider border ${
                 result.payment.status === 'APPROVED'
-                  ? 'bg-volt-500/20 text-volt-400 border-volt-400/40'
+                  ? 'bg-emerald-500/20 text-emerald-400 border-emerald-400/40'
                   : result.payment.status === 'REJECTED'
                   ? 'bg-rose-500/20 text-rose-300 border-rose-400/40'
                   : 'bg-trophy-500/20 text-trophy-400 border-trophy-400/40'
@@ -165,8 +165,8 @@ export function StatusLookup() {
                 <span>Room ID & Password unlock here once your payment is approved and release time arrives.</span>
               </div>
             ) : roomCreds ? (
-              <div className="bg-arena-900 border border-volt-400/50 rounded-lg p-4 space-y-2">
-                <div className="flex items-center gap-2 text-volt-400 text-xs font-bold uppercase tracking-widest">
+              <div className="bg-arena-900 border border-emerald-400/50 rounded-lg p-4 space-y-2">
+                <div className="flex items-center gap-2 text-emerald-400 text-xs font-bold uppercase tracking-widest">
                   <Unlock className="w-4 h-4" />
                   Official Custom Room Credentials
                 </div>

@@ -56,8 +56,8 @@ export default async function HomePage() {
   const cfg = res.data;
 
   return (
-    <>
-      <Navbar tournamentName={cfg.tournamentName} eventLogoUrl={cfg.eventLogoUrl} />
+    <div className="relative flex-1 flex flex-col">
+      <Navbar tournamentName={cfg.tournamentName} eventLogoUrl={cfg.eventLogoUrl} overlay />
 
       <main className="flex-1">
         <HeroBanner config={cfg} />
@@ -72,9 +72,9 @@ export default async function HomePage() {
         )}
 
         <section className="max-w-6xl mx-auto px-4 py-12 space-y-6">
-          <div className="flex items-end justify-between border-b border-slate-800 pb-3">
+          <div className="flex items-end justify-between border-b border-zinc-800 pb-3">
             <div>
-              <span className="text-xs font-bold uppercase tracking-widest text-volt-400">COMPETITIVE DIVISIONS</span>
+              <span className="text-xs font-mono font-bold uppercase tracking-widest text-volt-400">COMPETITIVE DIVISIONS</span>
               <h2 className="font-display text-3xl sm:text-4xl uppercase font-bold text-white">
                 Tournament Modes & Entry Fees
               </h2>
@@ -93,8 +93,8 @@ export default async function HomePage() {
                   key={mode}
                   className={`clip-corner border p-6 flex flex-col justify-between ${
                     enabled
-                      ? 'bg-arena-900 border-teal-500/30'
-                      : 'bg-arena-900/40 border-slate-800/70 opacity-60'
+                      ? 'bg-arena-900 border-red-500/30'
+                      : 'bg-arena-900/40 border-zinc-800/70 opacity-60'
                   }`}
                 >
                   <div className="space-y-3">
@@ -104,16 +104,16 @@ export default async function HomePage() {
                         {cfg.fees[mode]} BDT
                       </span>
                     </div>
-                    <p className="text-xs text-slate-400">
+                    <p className="text-xs text-zinc-400">
                       {mode === 'SOLO' && '1 Player per slot • Individual Battle Royale'}
                       {mode === 'DUO' && '2 Players per team • Coordinated Duo'}
                       {mode === 'SQUAD' && '4 Starting Players + 1 Optional Sub'}
                     </p>
                   </div>
 
-                  <div className="pt-5 mt-5 border-t border-slate-800 space-y-3">
+                  <div className="pt-5 mt-5 border-t border-zinc-800 space-y-3">
                     <div className="flex justify-between text-xs font-semibold">
-                      <span className="text-slate-400">REGISTERED: {reg} / {max}</span>
+                      <span className="text-zinc-400">REGISTERED: {reg} / {max}</span>
                       <span className={left > 0 && enabled ? 'text-volt-400' : 'text-rose-400'}>
                         {!enabled ? 'DISABLED' : left > 0 ? `${left} SLOTS OPEN` : 'FULL'}
                       </span>
@@ -121,7 +121,7 @@ export default async function HomePage() {
                     {enabled && cfg.registrationStatus === 'OPEN' && left > 0 && (
                       <Link
                         href="/register"
-                        className="block text-center bg-volt-400 hover:bg-volt-500 text-arena-950 font-display font-bold uppercase tracking-wider py-2.5 rounded text-sm transition-colors"
+                        className="clip-cta block text-center bg-volt-500 hover:bg-volt-400 text-white font-display font-bold uppercase tracking-wider py-2.5 text-sm shadow-[0_0_20px_rgba(225,29,56,0.3)] transition-colors"
                       >
                         Register {mode}
                       </Link>
@@ -134,34 +134,34 @@ export default async function HomePage() {
         </section>
 
         <section className="max-w-6xl mx-auto px-4 pb-16 grid lg:grid-cols-2 gap-6">
-          <div className="bg-arena-900 border border-slate-800 rounded-lg p-6 space-y-4">
+          <div className="clip-corner bg-arena-900 border border-red-950/60 p-6 space-y-4">
             <div className="flex items-center gap-2 text-volt-400">
               <Shield className="w-5 h-5" />
               <h2 className="font-display text-2xl uppercase font-bold text-white">Tournament Rules</h2>
             </div>
-            <div className="text-sm text-slate-300 whitespace-pre-line leading-relaxed">
+            <div className="text-sm text-zinc-300 whitespace-pre-line leading-relaxed">
               {cfg.rulesText || 'Standard fair-play community rules apply.'}
             </div>
           </div>
 
-          <div className="bg-arena-900 border border-slate-800 rounded-lg p-6 space-y-4">
+          <div className="clip-corner bg-arena-900 border border-red-950/60 p-6 space-y-4">
             <div className="flex items-center gap-2 text-trophy-400">
               <CreditCard className="w-5 h-5" />
               <h2 className="font-display text-2xl uppercase font-bold text-white">Payment & Support</h2>
             </div>
-            <p className="text-sm text-slate-300 whitespace-pre-line">{cfg.paymentInstructions}</p>
+            <p className="text-sm text-zinc-300 whitespace-pre-line">{cfg.paymentInstructions}</p>
             <div className="grid sm:grid-cols-2 gap-3 text-sm">
-              <div className="bg-arena-950 border border-slate-800 rounded p-3">
+              <div className="bg-arena-950 border border-zinc-800 rounded p-3">
                 <span className="text-xs font-bold uppercase text-pink-400 block">bKash</span>
                 <span className="font-mono text-white">{cfg.bkashNumber || 'Not configured'}</span>
               </div>
-              <div className="bg-arena-950 border border-slate-800 rounded p-3">
+              <div className="bg-arena-950 border border-zinc-800 rounded p-3">
                 <span className="text-xs font-bold uppercase text-orange-400 block">Nagad</span>
                 <span className="font-mono text-white">{cfg.nagadNumber || 'Not configured'}</span>
               </div>
             </div>
             {cfg.contactInfo && (
-              <div className="flex items-start gap-2 pt-2 text-xs text-slate-400 border-t border-slate-800">
+              <div className="flex items-start gap-2 pt-2 text-xs text-zinc-400 border-t border-zinc-800">
                 <PhoneCall className="w-4 h-4 text-volt-400 shrink-0 mt-0.5" />
                 <span>{cfg.contactInfo}</span>
               </div>
@@ -170,16 +170,16 @@ export default async function HomePage() {
         </section>
       </main>
 
-      <footer className="border-t border-slate-800 bg-arena-950 py-8">
-        <div className="max-w-6xl mx-auto px-4 flex flex-col sm:flex-row items-center justify-between gap-4 text-xs text-slate-500">
+      <footer className="border-t border-red-950/60 bg-arena-950 py-8">
+        <div className="max-w-6xl mx-auto px-4 flex flex-col sm:flex-row items-center justify-between gap-4 text-xs text-zinc-500">
           <p>
             {cfg.tournamentName} — Independent community event. Not affiliated with or endorsed by Garena.
           </p>
-          <Link href="/manager/login" className="text-slate-400 hover:text-volt-400">
+          <Link href="/manager/login" className="text-zinc-400 hover:text-volt-400 transition-colors">
             Organizer Login
           </Link>
         </div>
       </footer>
-    </>
+    </div>
   );
 }

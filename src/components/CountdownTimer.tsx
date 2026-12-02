@@ -4,9 +4,10 @@ import { useEffect, useState } from 'react';
 
 interface CountdownTimerProps {
   targetIso: string;
+  variant?: 'default' | 'crimson';
 }
 
-export function CountdownTimer({ targetIso }: CountdownTimerProps) {
+export function CountdownTimer({ targetIso, variant = 'default' }: CountdownTimerProps) {
   const [timeLeft, setTimeLeft] = useState<{ days: number; hours: number; minutes: number; seconds: number; expired: boolean } | null>(null);
 
   useEffect(() => {
@@ -61,12 +62,22 @@ export function CountdownTimer({ targetIso }: CountdownTimerProps) {
       {units.map((u) => (
         <div
           key={u.label}
-          className="bg-arena-950/90 border border-teal-500/25 rounded px-2.5 py-2 text-center"
+          className={
+            variant === 'crimson'
+              ? 'bg-black/75 border border-red-500/35 rounded px-2 py-1.5 text-center'
+              : 'bg-arena-950/90 border border-red-500/25 rounded px-2.5 py-2 text-center'
+          }
         >
-          <div className="font-display text-2xl sm:text-3xl font-bold text-white tabular-nums">
+          <div className="font-display text-xl sm:text-2xl font-bold text-white tabular-nums">
             {String(u.value).padStart(2, '0')}
           </div>
-          <div className="text-[10px] font-semibold tracking-widest text-volt-400">{u.label}</div>
+          <div
+            className={`text-[10px] font-semibold tracking-widest ${
+              variant === 'crimson' ? 'text-[#ff3b4e]' : 'text-volt-400'
+            }`}
+          >
+            {u.label}
+          </div>
         </div>
       ))}
     </div>

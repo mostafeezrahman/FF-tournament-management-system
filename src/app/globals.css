@@ -7,15 +7,15 @@
 }
 
 body {
-  background-color: #060913;
-  color: #f1f5f9;
+  background-color: #050507;
+  color: #f4f4f5;
   overflow-x: hidden;
 }
 
 .broadcast-grid {
   background-image:
-    linear-gradient(to right, rgba(45, 212, 191, 0.06) 1px, transparent 1px),
-    linear-gradient(to bottom, rgba(45, 212, 191, 0.06) 1px, transparent 1px);
+    linear-gradient(to right, rgba(225, 29, 56, 0.08) 1px, transparent 1px),
+    linear-gradient(to bottom, rgba(225, 29, 56, 0.08) 1px, transparent 1px);
   background-size: 40px 40px;
 }
 
@@ -25,6 +25,114 @@ body {
 
 .clip-cta {
   clip-path: polygon(10px 0, 100% 0, 100% calc(100% - 10px), calc(100% - 10px) 100%, 0 100%, 0 10px);
+}
+
+@keyframes hero-float-female {
+  0%, 100% {
+    transform: translate3d(0, 0px, 0) rotate(0deg);
+  }
+  50% {
+    transform: translate3d(0, -8px, 0) rotate(-0.45deg);
+  }
+}
+
+@keyframes hero-float-male {
+  0%, 100% {
+    transform: translate3d(0, 0px, 0) rotate(0deg);
+  }
+  50% {
+    transform: translate3d(0, -10px, 0) rotate(0.45deg);
+  }
+}
+
+@keyframes hero-pulse-glow {
+  0%, 100% {
+    opacity: 0.72;
+    transform: scale(1);
+  }
+  50% {
+    opacity: 1;
+    transform: scale(1.06);
+  }
+}
+
+@keyframes hero-smoke-drift {
+  0%, 100% {
+    transform: translate3d(-2%, 0, 0) scale(1);
+  }
+  50% {
+    transform: translate3d(2%, -8px, 0) scale(1.04);
+  }
+}
+
+@keyframes hero-ember-rise {
+  0% {
+    transform: translate3d(0, 18px, 0) scale(0.75);
+    opacity: 0;
+  }
+  20% {
+    opacity: 0.9;
+  }
+  80% {
+    opacity: 0.65;
+  }
+  100% {
+    transform: translate3d(var(--ember-drift, 14px), -140px, 0) scale(1.1);
+    opacity: 0;
+  }
+}
+
+@keyframes hero-reveal-up {
+  from {
+    opacity: 0;
+    transform: translate3d(0, 14px, 0);
+  }
+  to {
+    opacity: 1;
+    transform: translate3d(0, 0, 0);
+  }
+}
+
+.animate-hero-float-female {
+  animation: hero-float-female 6.2s ease-in-out infinite;
+  will-change: transform;
+}
+
+.animate-hero-float-male {
+  animation: hero-float-male 7.4s ease-in-out -2.2s infinite;
+  will-change: transform;
+}
+
+.animate-hero-pulse-glow {
+  animation: hero-pulse-glow 5.5s ease-in-out infinite;
+  will-change: transform, opacity;
+}
+
+.animate-hero-smoke-drift {
+  animation: hero-smoke-drift 12s ease-in-out infinite;
+  will-change: transform;
+}
+
+.animate-hero-ember {
+  animation: hero-ember-rise var(--ember-duration, 7s) linear var(--ember-delay, 0s) infinite;
+  will-change: transform, opacity;
+}
+
+.animate-hero-reveal {
+  animation: hero-reveal-up 0.75s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.hero-victory-text {
+  background-image:
+    radial-gradient(circle at 18% 35%, rgba(15, 15, 18, 0.28) 0 1px, transparent 1.5px),
+    radial-gradient(circle at 72% 64%, rgba(15, 15, 18, 0.25) 0 1px, transparent 1.5px),
+    radial-gradient(circle at 46% 22%, rgba(255, 255, 255, 0.35) 0 1px, transparent 1.5px),
+    linear-gradient(180deg, #f8fafc 0%, #e2e5ea 45%, #b5bcc7 100%);
+  background-size: 26px 26px, 34px 34px, 22px 22px, 100% 100%;
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+  filter: drop-shadow(0 14px 30px rgba(0, 0, 0, 0.85)) drop-shadow(0 0 42px rgba(225, 29, 56, 0.22));
 }
 
 @media (prefers-reduced-motion: reduce) {

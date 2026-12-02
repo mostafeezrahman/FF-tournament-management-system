@@ -10,15 +10,16 @@ const config: Config = {
     extend: {
       colors: {
         arena: {
-          950: '#060913',
-          900: '#0b1021',
-          800: '#121a33',
-          700: '#1b2647',
+          950: '#050507',
+          900: '#0d070a',
+          800: '#160b10',
+          700: '#241119',
         },
         volt: {
-          400: '#2dd4bf',
-          500: '#10b981',
-          600: '#059669',
+          300: '#ff6b7a',
+          400: '#ff3b4e',
+          500: '#e11d38',
+          600: '#be123c',
         },
         trophy: {
           400: '#fbbf24',
@@ -26,8 +27,10 @@ const config: Config = {
         },
       },
       fontFamily: {
-        display: ['var(--font-oswald)', 'sans-serif'],
-        sans: ['var(--font-barlow)', 'sans-serif'],
+        display: ['var(--font-space-grotesk)', 'sans-serif'],
+        booyah: ['var(--font-booyah)', 'var(--font-space-grotesk)', 'sans-serif'],
+        sans: ['var(--font-space-grotesk)', 'sans-serif'],
+        mono: ['var(--font-space-mono)', 'monospace'],
       },
     },
   },

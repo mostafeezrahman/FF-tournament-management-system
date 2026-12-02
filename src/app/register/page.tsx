@@ -23,7 +23,7 @@ export default async function RegisterPage() {
         <div>
           <Link
             href="/"
-            className="inline-flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wider text-slate-400 hover:text-volt-400 mb-3"
+            className="inline-flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wider text-zinc-400 hover:text-volt-400 mb-3"
           >
             <ArrowLeft className="w-3.5 h-3.5" />
             Back to Tournament Overview
@@ -34,7 +34,7 @@ export default async function RegisterPage() {
         </div>
 
         {!configured || !res?.ok || !res.data ? (
-          <div className="bg-arena-900 border border-slate-800 rounded-lg p-6 text-sm text-slate-300">
+          <div className="bg-arena-900 border border-zinc-800 rounded-lg p-6 text-sm text-zinc-300">
             Registration backend is currently unavailable or in setup mode.
           </div>
         ) : (
