@@ -1,7 +1,15 @@
 export type GameMode = 'SOLO' | 'DUO' | 'SQUAD';
-export type RegistrationState = 'OPEN' | 'CLOSED' | 'SETUP';
+export type RegistrationState = 'OPEN';
 export type PaymentMethod = 'BKASH' | 'NAGAD';
 export type PaymentStatus = 'PENDING' | 'APPROVED' | 'REJECTED';
+
+export function normalizeTournamentName(name?: string): string {
+  const normalized = String(name || '').trim();
+  if (!normalized || /\bdhaka\b.*\bcommunity\b.*\bclash\b.*\bs1\b/i.test(normalized)) {
+    return 'Baliadangi BOOYAH Cup R1';
+  }
+  return normalized;
+}
 
 export interface PublicTournamentConfig {
   tournamentName: string;

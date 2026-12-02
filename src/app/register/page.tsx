@@ -2,6 +2,7 @@ import Link from 'next/link';
 import { ArrowLeft } from 'lucide-react';
 import { callAppsScript, isBackendConfigured } from '@/lib/appsScript';
 import { PublicTournamentConfig } from '@/lib/types';
+import { normalizeTournamentName } from '@/lib/types';
 import { Navbar } from '@/components/Navbar';
 import { RegistrationForm } from '@/components/RegistrationForm';
 import { StatusLookup } from '@/components/StatusLookup';
@@ -15,7 +16,7 @@ export default async function RegisterPage() {
   return (
     <>
       <Navbar
-        tournamentName={res?.data?.tournamentName || 'TOURNAMENT PORTAL'}
+        tournamentName={normalizeTournamentName(res?.data?.tournamentName)}
         eventLogoUrl={res?.data?.eventLogoUrl}
       />
 

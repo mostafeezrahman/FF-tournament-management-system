@@ -46,7 +46,7 @@ const spaceMono = localFont({
 });
 
 export const metadata: Metadata = {
-  title: 'Baliadangi Booyah Community — Free Fire Tournament Portal',
+  title: 'Baliadangi BOOYAH Cup R1 — Free Fire Tournament',
   description: 'Official community tournament registration, payment verification, and match room portal.',
   icons: {
     icon: '/images/logos/bbc-icon.png',

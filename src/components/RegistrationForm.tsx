@@ -1,7 +1,7 @@
 'use client';
 
 import { useState } from 'react';
-import { CheckCircle2, Copy, AlertTriangle, ShieldAlert, ArrowRight, ArrowLeft } from 'lucide-react';
+import { CheckCircle2, Copy, AlertTriangle, ArrowRight, ArrowLeft } from 'lucide-react';
 import { GameMode, PaymentMethod, PlayerEntry, PublicTournamentConfig } from '@/lib/types';
 import { validateRegistrationPayload } from '@/lib/validation';
 
@@ -34,18 +34,6 @@ export function RegistrationForm({ config }: { config: PublicTournamentConfig })
     teamName: string;
     amount: number;
   } | null>(null);
-
-  if (config.registrationStatus !== 'OPEN') {
-    return (
-      <div className="bg-arena-900 border border-slate-800 rounded-lg p-6 text-center space-y-2">
-        <ShieldAlert className="w-8 h-8 text-trophy-400 mx-auto" />
-        <h3 className="font-display text-xl uppercase font-bold text-white">Registration Is Currently Not Open</h3>
-        <p className="text-sm text-slate-400">
-          Status: <strong className="text-slate-200">{config.registrationStatus}</strong>. Check back when organizers open slots or look up an existing team below.
-        </p>
-      </div>
-    );
-  }
 
   const requiredCount = mode === 'SOLO' ? 1 : mode === 'DUO' ? 2 : 4;
   const activePlayers = players.slice(0, requiredCount);
@@ -181,7 +169,7 @@ export function RegistrationForm({ config }: { config: PublicTournamentConfig })
                 maxLength={40}
                 value={teamName}
                 onChange={(e) => setTeamName(e.target.value)}
-                placeholder="e.g., Dhaka Phantoms"
+                placeholder="e.g., Baliadangi Warriors"
                 className="w-full bg-arena-950 border border-slate-700 focus:border-volt-400 rounded px-3.5 py-2.5 text-sm text-white outline-none"
               />
             </div>
@@ -361,11 +349,15 @@ export function RegistrationForm({ config }: { config: PublicTournamentConfig })
             <div className="grid sm:grid-cols-2 gap-2.5 pt-2">
               <div className="bg-arena-900 border border-slate-800 rounded px-3 py-2">
                 <span className="text-xs uppercase text-pink-400 font-bold block">bKash Number</span>
-                <span className="font-mono text-base text-white">{config.bkashNumber || 'Not configured'}</span>
+                <span className="mt-1 block font-mono text-lg font-bold tracking-wider text-white">
+                  {String(config.bkashNumber || 'Not configured')}
+                </span>
               </div>
               <div className="bg-arena-900 border border-slate-800 rounded px-3 py-2">
                 <span className="text-xs uppercase text-orange-400 font-bold block">Nagad Number</span>
-                <span className="font-mono text-base text-white">{config.nagadNumber || 'Not configured'}</span>
+                <span className="mt-1 block font-mono text-lg font-bold tracking-wider text-white">
+                  {String(config.nagadNumber || 'Not configured')}
+                </span>
               </div>
             </div>
           </div>

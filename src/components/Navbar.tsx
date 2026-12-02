@@ -45,11 +45,6 @@ export function Navbar({ tournamentName, eventLogoUrl, overlay = false }: Navbar
               }`}
             />
           )}
-          {!overlay && (
-            <span className="font-display uppercase tracking-wider text-base sm:text-xl font-bold text-white truncate group-hover:text-volt-400 transition-colors">
-              {tournamentName || 'COMMUNITY ARENA'}
-            </span>
-          )}
         </Link>
 
         <nav aria-label="Primary Navigation" className="flex items-center gap-2 sm:gap-4 shrink-0">

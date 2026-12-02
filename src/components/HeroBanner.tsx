@@ -25,12 +25,7 @@ export function HeroBanner({ config }: { config: PublicTournamentConfig }) {
       ? enabledFees.map((f) => `${f.mode.slice(0, 2)} ${f.fee}`).join(' • ')
       : 'Check modes below';
 
-  const statusDot =
-    config.registrationStatus === 'OPEN'
-      ? { label: 'OPEN', cls: 'bg-[#e11d38]/25 text-[#ff4d63] border-[#ff3b4e]/50' }
-      : config.registrationStatus === 'CLOSED'
-      ? { label: 'CLOSED', cls: 'bg-zinc-800/80 text-zinc-300 border-zinc-600/50' }
-      : { label: 'SETUP', cls: 'bg-amber-500/15 text-amber-300 border-amber-400/40' };
+  const statusDot = { label: 'OPEN', cls: 'bg-[#e11d38]/25 text-[#ff4d63] border-[#ff3b4e]/50' };
 
   return (
     <HeroInteraction className="relative w-full overflow-hidden bg-[#050507] border-b border-red-900/40">

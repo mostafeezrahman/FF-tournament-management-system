@@ -72,10 +72,10 @@ function setupTournamentSheets() {
   const cfgSheet = ss.getSheetByName(SHEET_NAMES.CONFIG);
   if (cfgSheet.getLastRow() < 2) {
     const defaults = [
-      ['tournament_name', 'DHAKA COMMUNITY CLASH S1', now, 'SYSTEM_INIT'],
+      ['tournament_name', 'Baliadangi BOOYAH Cup R1', now, 'SYSTEM_INIT'],
       ['organizer_name', 'Bengal Esports Community', now, 'SYSTEM_INIT'],
       ['description', 'Community-run Free Fire Battle Royale & Clash Squad tournament. Fair play enforced.', now, 'SYSTEM_INIT'],
-      ['registration_status', 'SETUP', now, 'SYSTEM_INIT'],
+      ['registration_status', 'OPEN', now, 'SYSTEM_INIT'],
       ['tournament_start_iso', '2026-12-20T20:00:00+06:00', now, 'SYSTEM_INIT'],
       ['enabled_modes', 'SOLO,DUO,SQUAD', now, 'SYSTEM_INIT'],
       ['entry_fee_solo', '100', now, 'SYSTEM_INIT'],
@@ -95,6 +95,16 @@ function setupTournamentSheets() {
       ['event_logo_url', '', now, 'SYSTEM_INIT'],
     ];
     cfgSheet.getRange(2, 1, defaults.length, 4).setValues(defaults);
+  } else {
+    const values = cfgSheet.getRange(1, 1, cfgSheet.getLastRow(), 2).getValues();
+    for (let i = 1; i < values.length; i++) {
+      if (String(values[i][0]).trim() === 'registration_status') {
+        cfgSheet.getRange(i + 1, 2).setValue('OPEN');
+        cfgSheet.getRange(i + 1, 3).setValue(now);
+        cfgSheet.getRange(i + 1, 4).setValue('SYSTEM_INIT');
+        break;
+      }
+    }
   }
 
   const roomSheet = ss.getSheetByName(SHEET_NAMES.ROOM);
@@ -204,10 +214,10 @@ function handlePublicGetConfig_() {
   return {
     ok: true,
     data: {
-      tournamentName: cfg.tournament_name || 'Community Tournament',
+      tournamentName: 'Baliadangi BOOYAH Cup R1',
       organizerName: cfg.organizer_name || '',
       description: cfg.description || '',
-      registrationStatus: cfg.registration_status || 'SETUP',
+      registrationStatus: 'OPEN',
       tournamentStartIso: cfg.tournament_start_iso || '',
       enabledModes: (cfg.enabled_modes || '')
         .split(',')
@@ -247,10 +257,6 @@ function handlePublicRegister_(payload, clientIp) {
 
   try {
     const cfg = getConfigMap_();
-    if (cfg.registration_status !== 'OPEN') {
-      return { ok: false, error: 'Registration is currently closed.' };
-    }
-
     const mode = String(payload.mode || '').toUpperCase();
     const enabledModes = (cfg.enabled_modes || '').split(',').map((m) => m.trim().toUpperCase());
     if (!enabledModes.includes(mode)) {
@@ -559,7 +565,7 @@ function handleManagerOverview_(sessionToken) {
       mode: regRows[i][2],
       teamName: regRows[i][3],
       leaderName: regRows[i][4],
-      leaderPhone: regRows[i][5],
+      leaderPhone: String(regRows[i][5] ?? ''),
       players: safeJsonParse_(regRows[i][6], []),
       subName: regRows[i][7],
       subUid: regRows[i][8],
@@ -791,7 +797,7 @@ function handleManagerExportCsv_(sessionToken, payload) {
 }
 
 function verifyTeamCredentials_(rawCode, rawPhone) {
-  const code = String(rawCode || '').trim().toUpperCase();
+  const code = normalizeTeamCode_(rawCode);
   const phone = normalizeBdPhone_(rawPhone);
   if (!code || !phone) return null;
 
@@ -802,13 +808,14 @@ function verifyTeamCredentials_(rawCode, rawPhone) {
 
   let matchedReg = null;
   for (let i = 1; i < regRows.length; i++) {
-    if (constantTimeEqual_(String(regRows[i][1]), targetHash) && String(regRows[i][5]) === phone) {
+    const storedPhone = normalizeBdPhone_(regRows[i][5]);
+    if (constantTimeEqual_(String(regRows[i][1]).trim().toLowerCase(), targetHash) && storedPhone === phone) {
       matchedReg = {
         registrationId: regRows[i][0],
         mode: regRows[i][2],
         teamName: regRows[i][3],
         leaderName: regRows[i][4],
-        leaderPhone: regRows[i][5],
+        leaderPhone: phone,
         players: safeJsonParse_(regRows[i][6], []),
         subName: regRows[i][7],
         subUid: regRows[i][8],
@@ -914,7 +921,14 @@ function normalizeBdPhone_(input) {
   const digits = String(input || '').replace(/[^\d]/g, '');
   if (/^01[3-9]\d{8}$/.test(digits)) return digits;
   if (/^8801[3-9]\d{8}$/.test(digits)) return '0' + digits.slice(3);
+  if (/^1[3-9]\d{8}$/.test(digits)) return '0' + digits;
   return '';
+}
+
+function normalizeTeamCode_(input) {
+  const compact = String(input || '').toUpperCase().replace(/[^A-Z0-9]/g, '');
+  if (!/^FF[A-HJ-NP-Z2-9]{8}$/.test(compact)) return '';
+  return 'FF-' + compact.slice(2, 6) + '-' + compact.slice(6);
 }
 
 function sanitizeUid_(input) {

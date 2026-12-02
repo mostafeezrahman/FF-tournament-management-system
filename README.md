@@ -175,7 +175,7 @@ Three rules explain almost everything:
 | Public pages | `/`, `/register` |
 | Organizer pages | `/manager/login`, `/manager` |
 | Node.js requirement | `>=20.9.0` |
-| Default tournament | DHAKA COMMUNITY CLASH S1 |
+| Default tournament | Baliadangi BOOYAH Cup R1 |
 | Default organizer | Bengal Esports Community |
 | Default modes | SOLO, DUO, SQUAD |
 | Default fees | 100 / 200 / 400 BDT |
@@ -814,7 +814,7 @@ These are the exact keys accepted by `manager.updateConfig`. Any other key is ig
 
 | Key | Default | Format | What it controls |
 | --- | --- | --- | --- |
-| `tournament_name` | `DHAKA COMMUNITY CLASH S1` | Text | Page title, navbar, hero, footer |
+| `tournament_name` | `Baliadangi BOOYAH Cup R1` | Text | Page title, navbar, hero, footer |
 | `organizer_name` | `Bengal Esports Community` | Text | “Hosted by” label |
 | `description` | Community tournament sentence | Text | Hero description |
 | `registration_status` | `SETUP` | `OPEN`, `CLOSED`, `SETUP` | Whether registration is accepted |
@@ -882,7 +882,7 @@ The homepage never writes data.
 
 - If the backend is unavailable or config fails, the form is replaced by “Registration backend is currently unavailable or in setup mode.”
 - `RegistrationForm` is shown when config is available, but it independently checks `registrationStatus`:
-  - Not `OPEN` → “Registration Is Currently Not Open”, with the current status.
+  - `CLOSED` → “Registration Is Currently Not Open”, with the closed status.
   - `OPEN` → the four-step wizard.
 - `StatusLookup` is always rendered below, even when registration is closed. Existing teams can still check status and unlock room credentials.
 
@@ -1224,10 +1224,10 @@ Response shape:
 {
   "ok": true,
   "data": {
-    "tournamentName": "DHAKA COMMUNITY CLASH S1",
+    "tournamentName": "Baliadangi BOOYAH Cup R1",
     "organizerName": "Bengal Esports Community",
     "description": "...",
-    "registrationStatus": "SETUP",
+    "registrationStatus": "OPEN",
     "tournamentStartIso": "2026-12-20T20:00:00+06:00",
     "enabledModes": ["SOLO", "DUO", "SQUAD"],
     "fees": { "SOLO": 100, "DUO": 200, "SQUAD": 400 },

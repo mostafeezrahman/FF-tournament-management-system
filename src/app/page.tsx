@@ -2,6 +2,7 @@ import Link from 'next/link';
 import { Megaphone, Shield, CreditCard, PhoneCall, Wrench } from 'lucide-react';
 import { callAppsScript, isBackendConfigured } from '@/lib/appsScript';
 import { PublicTournamentConfig } from '@/lib/types';
+import { normalizeTournamentName } from '@/lib/types';
 import { Navbar } from '@/components/Navbar';
 import { HeroBanner } from '@/components/HeroBanner';
 
@@ -11,7 +12,7 @@ export default async function HomePage() {
   if (!isBackendConfigured()) {
     return (
       <>
-        <Navbar tournamentName="TOURNAMENT SETUP" />
+        <Navbar tournamentName="Baliadangi BOOYAH Cup R1" />
         <main className="flex-1 max-w-3xl mx-auto px-4 py-16 text-center space-y-5">
           <div className="inline-flex items-center justify-center w-14 h-14 rounded-full bg-trophy-500/15 border border-trophy-400/40 text-trophy-400">
             <Wrench className="w-7 h-7" />
@@ -40,7 +41,7 @@ export default async function HomePage() {
   if (!res.ok || !res.data) {
     return (
       <>
-        <Navbar tournamentName="COMMUNITY ARENA" />
+        <Navbar tournamentName="Baliadangi BOOYAH Cup R1" />
         <main className="flex-1 max-w-3xl mx-auto px-4 py-16 text-center space-y-4">
           <h1 className="font-display text-3xl uppercase font-bold text-white">
             Tournament Feed Temporarily Unavailable
@@ -54,6 +55,7 @@ export default async function HomePage() {
   }
 
   const cfg = res.data;
+  cfg.tournamentName = normalizeTournamentName(cfg.tournamentName);
 
   return (
     <div className="relative flex-1 flex flex-col">
@@ -153,11 +155,15 @@ export default async function HomePage() {
             <div className="grid sm:grid-cols-2 gap-3 text-sm">
               <div className="bg-arena-950 border border-zinc-800 rounded p-3">
                 <span className="text-xs font-bold uppercase text-pink-400 block">bKash</span>
-                <span className="font-mono text-white">{cfg.bkashNumber || 'Not configured'}</span>
+                <span className="mt-1 block font-mono text-lg font-bold tracking-wider text-white">
+                  {String(cfg.bkashNumber || 'Not configured')}
+                </span>
               </div>
               <div className="bg-arena-950 border border-zinc-800 rounded p-3">
                 <span className="text-xs font-bold uppercase text-orange-400 block">Nagad</span>
-                <span className="font-mono text-white">{cfg.nagadNumber || 'Not configured'}</span>
+                <span className="mt-1 block font-mono text-lg font-bold tracking-wider text-white">
+                  {String(cfg.nagadNumber || 'Not configured')}
+                </span>
               </div>
             </div>
             {cfg.contactInfo && (

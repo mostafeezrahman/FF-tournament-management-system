@@ -13,6 +13,7 @@ import {
   Users,
   Activity,
 } from 'lucide-react';
+import { normalizeTournamentName } from '@/lib/types';
 
 interface TeamRecord {
   registrationId: string;
@@ -70,7 +71,10 @@ export default function ManagerDashboardPage() {
       const json = await res.json();
       if (json.ok && json.data) {
         setData(json.data);
-        setCfgForm(json.data.config || {});
+        setCfgForm({
+          ...(json.data.config || {}),
+          tournament_name: normalizeTournamentName(json.data.config?.tournament_name),
+        });
         setRoomForm({
           roomId: json.data.room?.roomId || '',
           password: json.data.room?.password || '',
@@ -173,7 +177,7 @@ export default function ManagerDashboardPage() {
       !q ||
       t.teamName.toLowerCase().includes(q) ||
       t.registrationId.toLowerCase().includes(q) ||
-      t.leaderPhone.includes(q) ||
+      String(t.leaderPhone ?? '').includes(q) ||
       (t.payment?.transactionId || '').toLowerCase().includes(q);
     const matchesMode = modeFilter === 'ALL' || t.mode === modeFilter;
     const payStatus = t.payment?.status || 'PENDING';
@@ -193,7 +197,7 @@ export default function ManagerDashboardPage() {
               ORGANIZER CONTROL ROOM
             </span>
             <span className="font-display text-lg font-bold uppercase text-white">
-              {data.config.tournament_name}
+              {normalizeTournamentName(data.config.tournament_name)}
             </span>
           </div>
 
@@ -492,7 +496,7 @@ export default function ManagerDashboardPage() {
               {[
                 { key: 'tournament_name', label: 'Tournament Name' },
                 { key: 'organizer_name', label: 'Organizer Name' },
-                { key: 'registration_status', label: 'Registration Status (OPEN | CLOSED | SETUP)' },
+                { key: 'registration_status', label: 'Registration Status (OPEN | CLOSED)' },
                 { key: 'tournament_start_iso', label: 'Match Start ISO (Asia/Dhaka +06:00)' },
                 { key: 'enabled_modes', label: 'Enabled Modes (e.g., SOLO,DUO,SQUAD)' },
                 { key: 'prize_pool', label: 'Prize Pool Display Text' },
