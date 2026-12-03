@@ -1,13 +1,13 @@
 import type { Metadata } from 'next';
-import { Archivo_Black } from 'next/font/google';
 import localFont from 'next/font/local';
 import './globals.css';
 import 'locomotive-scroll/dist/locomotive-scroll.css';
 import { ScrollEnhancements } from '@/components/ScrollEnhancements';
 
-const archivoBlack = Archivo_Black({
-  subsets: ['latin'],
+const moonscape = localFont({
+  src: '../../public/fonts/Moonscape-Demo/Moonscape Demo.otf',
   weight: '400',
+  style: 'normal',
   variable: '--font-booyah',
   display: 'swap',
 });
@@ -62,7 +62,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
     <html
       lang="en"
       data-scroll-behavior="smooth"
-      className={`${archivoBlack.variable} ${spaceGrotesk.variable} ${spaceMono.variable}`}
+      className={`${moonscape.variable} ${spaceGrotesk.variable} ${spaceMono.variable}`}
     >
       <body className="font-sans antialiased bg-arena-950 text-zinc-100 min-h-screen flex flex-col">
         <ScrollEnhancements />

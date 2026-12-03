@@ -19,7 +19,7 @@ export function Navbar({ tournamentName, eventLogoUrl, overlay = false }: Navbar
           : 'sticky top-0 z-40 border-b border-red-500/20 bg-arena-950/90 backdrop-blur-md'
       }
     >
-      <div className="max-w-7xl mx-auto px-3 sm:px-6 lg:px-10 h-16 sm:h-20 flex items-center justify-between gap-2 sm:gap-3">
+      <div className="max-w-7xl mx-auto px-3 sm:px-6 lg:px-10 h-[4.25rem] sm:h-20 flex items-center justify-between gap-2 sm:gap-3">
         <Link
           href="/"
           aria-label={tournamentName || 'Baliadangi Booyah Community Home'}
@@ -43,17 +43,17 @@ export function Navbar({ tournamentName, eventLogoUrl, overlay = false }: Navbar
               width={720}
               height={276}
               priority
-              className={`h-6 sm:h-8 w-auto object-contain shrink-0 transition-transform duration-200 group-hover:scale-[1.02] ${
+              className={`h-7 sm:h-8 w-auto object-contain shrink-0 transition-transform duration-200 group-hover:scale-[1.02] ${
                 overlay ? 'drop-shadow-[0_2px_14px_rgba(255,34,59,0.4)]' : ''
               }`}
             />
           )}
         </Link>
 
-        <nav aria-label="Primary Navigation" className="flex items-center gap-1 sm:gap-4 shrink-0">
+        <nav aria-label="Primary Navigation" className="flex items-center gap-1.5 sm:gap-4 shrink-0">
           <Link
             href="/register"
-            className={`text-[10px] sm:text-sm font-semibold uppercase tracking-wider px-1.5 sm:px-2.5 py-2 transition-colors ${
+            className={`inline-flex min-h-11 items-center text-[11px] sm:text-sm font-semibold uppercase tracking-wider px-2 sm:px-2.5 transition-colors ${
               overlay
                 ? 'text-zinc-200 hover:text-[#ff3b4e]'
                 : 'text-slate-300 hover:text-volt-400'
@@ -63,13 +63,13 @@ export function Navbar({ tournamentName, eventLogoUrl, overlay = false }: Navbar
           </Link>
           <Link
             href="/manager/login"
-            className={`inline-flex items-center gap-1 text-[10px] sm:text-xs font-semibold uppercase tracking-wider rounded px-2 sm:px-2.5 py-1.5 transition-colors ${
+            className={`inline-flex min-h-11 min-w-11 items-center justify-center gap-1 text-[11px] sm:text-xs font-semibold uppercase tracking-wider rounded px-2.5 sm:min-w-0 sm:px-2.5 sm:justify-start transition-colors ${
               overlay
                 ? 'text-zinc-200 hover:text-[#ff3b4e] border border-white/25 hover:border-[#ff3b4e]/60 bg-transparent'
                 : 'text-slate-400 hover:text-trophy-400 border border-slate-700/80 hover:border-trophy-400/50'
             }`}
           >
-            <ShieldCheck className="w-3.5 h-3.5" />
+            <ShieldCheck className="h-4 w-4" />
             <span className="hidden sm:inline">Control Room</span>
           </Link>
         </nav>

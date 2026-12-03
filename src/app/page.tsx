@@ -160,7 +160,9 @@ export default async function HomePage() {
                   alt="bKash"
                   width={240}
                   height={160}
-                  className="h-[90px] w-[135px] max-w-none object-contain"
+                  unoptimized
+                  loading="eager"
+                  className="h-[80px] w-[135px] object-contain"
                 />
               </div>
               <div className="flex h-20 items-center justify-center overflow-hidden rounded border border-orange-500/30 bg-white">
@@ -169,6 +171,8 @@ export default async function HomePage() {
                   alt="Nagad"
                   width={240}
                   height={120}
+                  unoptimized
+                  loading="eager"
                   className="h-[70px] w-[145px] max-w-none object-contain"
                 />
               </div>

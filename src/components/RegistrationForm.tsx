@@ -457,7 +457,9 @@ export function RegistrationForm({ config }: { config: PublicTournamentConfig })
                     alt="bKash"
                     width={135}
                     height={90}
-                    className="h-full w-full object-cover"
+                    unoptimized
+                    loading="eager"
+                    className="h-full w-full object-contain"
                   />
                 </span>
               </div>
@@ -474,7 +476,9 @@ export function RegistrationForm({ config }: { config: PublicTournamentConfig })
                     alt="Nagad"
                     width={145}
                     height={70}
-                    className="h-full w-full object-cover"
+                    unoptimized
+                    loading="eager"
+                    className="h-full w-full object-contain"
                   />
                 </span>
               </div>
@@ -509,7 +513,9 @@ export function RegistrationForm({ config }: { config: PublicTournamentConfig })
                       alt=""
                       width={145}
                       height={90}
-                      className="h-full w-full object-cover"
+                      unoptimized
+                      loading="eager"
+                      className="h-full w-full object-contain"
                     />
                   </span>
                 </button>

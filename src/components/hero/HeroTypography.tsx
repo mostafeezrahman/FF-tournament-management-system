@@ -42,7 +42,7 @@ export function VictoryHeadline() {
         transform: 'translate3d(calc(var(--hero-x, 0) * -14px), calc(var(--hero-y, 0) * -9px), 0)',
       }}
     >
-      <h1 className="hero-victory-text font-booyah font-normal uppercase text-center leading-[0.86] tracking-[0.02em] text-[18.5vw] sm:text-[17vw] lg:text-[14.8vw] xl:text-[13.5rem] animate-hero-reveal">
+      <h1 className="hero-victory-text font-booyah font-normal uppercase whitespace-nowrap text-center leading-[0.9] tracking-[0.08em] text-[clamp(7.5rem,34vw,24rem)] sm:text-[clamp(14rem,30vw,24rem)] lg:text-[clamp(19rem,26vw,24rem)] animate-hero-reveal">
         BOOYAH
       </h1>
     </div>
