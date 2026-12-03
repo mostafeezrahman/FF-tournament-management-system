@@ -33,12 +33,28 @@ export interface RegistrationSubmission {
   leaderName: string;
   leaderPhone: string;
   players: PlayerEntry[];
-  subName?: string;
-  subUid?: string;
+  subName: string;
+  subUid: string;
   paymentMethod: PaymentMethod;
   senderPhone: string;
   transactionId: string;
   amount: number;
+}
+
+export function validateSubstitutePlayer(name: string, uid: string, players: PlayerEntry[]): string | null {
+  const cleanName = name.trim();
+  const cleanUid = uid.trim();
+
+  if (cleanName.length < 2 || cleanName.length > 40) {
+    return 'Substitute name must be between 2 and 40 characters.';
+  }
+  if (!isValidFreeFireUid(cleanUid)) {
+    return 'Substitute Free Fire UID must be 8–12 digits.';
+  }
+  if (players.some((player) => player.uid.trim() === cleanUid)) {
+    return 'Substitute UID cannot match a starting player UID.';
+  }
+  return null;
 }
 
 export function validateRegistrationPayload(data: RegistrationSubmission): string | null {
@@ -75,19 +91,8 @@ export function validateRegistrationPayload(data: RegistrationSubmission): strin
     seenUids.add(p.uid.trim());
   }
 
-  const hasSubName = Boolean(data.subName && data.subName.trim());
-  const hasSubUid = Boolean(data.subUid && data.subUid.trim());
-  if (hasSubName !== hasSubUid) {
-    return 'Both substitute name and UID are required if adding a substitute.';
-  }
-  if (hasSubUid) {
-    if (!isValidFreeFireUid(data.subUid!)) {
-      return 'Substitute Free Fire UID must be 8–12 digits.';
-    }
-    if (seenUids.has(data.subUid!.trim())) {
-      return 'Substitute UID cannot match a starting player UID.';
-    }
-  }
+  const substituteError = validateSubstitutePlayer(data.subName || '', data.subUid || '', data.players);
+  if (substituteError) return substituteError;
 
   if (data.paymentMethod !== 'BKASH' && data.paymentMethod !== 'NAGAD') {
     return 'Select bKash or Nagad as the payment method.';

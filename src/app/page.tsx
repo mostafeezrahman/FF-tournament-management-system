@@ -1,4 +1,5 @@
 import Link from 'next/link';
+import Image from 'next/image';
 import { Megaphone, Shield, CreditCard, PhoneCall, Wrench } from 'lucide-react';
 import { callAppsScript, isBackendConfigured } from '@/lib/appsScript';
 import { PublicTournamentConfig } from '@/lib/types';
@@ -152,18 +153,24 @@ export default async function HomePage() {
               <h2 className="font-display text-2xl uppercase font-bold text-white">Payment & Support</h2>
             </div>
             <p className="text-sm text-zinc-300 whitespace-pre-line">{cfg.paymentInstructions}</p>
-            <div className="grid sm:grid-cols-2 gap-3 text-sm">
-              <div className="bg-arena-950 border border-zinc-800 rounded p-3">
-                <span className="text-xs font-bold uppercase text-pink-400 block">bKash</span>
-                <span className="mt-1 block font-mono text-lg font-bold tracking-wider text-white">
-                  {String(cfg.bkashNumber || 'Not configured')}
-                </span>
+            <div className="grid grid-cols-2 gap-3">
+              <div className="flex h-20 items-center justify-center overflow-hidden rounded border border-pink-500/30 bg-white">
+                <Image
+                  src="/images/payment_methods/bkash2848.jpg"
+                  alt="bKash"
+                  width={240}
+                  height={160}
+                  className="h-[90px] w-[135px] max-w-none object-contain"
+                />
               </div>
-              <div className="bg-arena-950 border border-zinc-800 rounded p-3">
-                <span className="text-xs font-bold uppercase text-orange-400 block">Nagad</span>
-                <span className="mt-1 block font-mono text-lg font-bold tracking-wider text-white">
-                  {String(cfg.nagadNumber || 'Not configured')}
-                </span>
+              <div className="flex h-20 items-center justify-center overflow-hidden rounded border border-orange-500/30 bg-white">
+                <Image
+                  src="/images/payment_methods/Nagad-Horizontal-Logo.wine.svg"
+                  alt="Nagad"
+                  width={240}
+                  height={120}
+                  className="h-[70px] w-[145px] max-w-none object-contain"
+                />
               </div>
             </div>
             {cfg.contactInfo && (

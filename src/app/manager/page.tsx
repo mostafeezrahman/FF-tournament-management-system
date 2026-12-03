@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
+import Image from 'next/image';
 import {
   LogOut,
   Download,
@@ -13,12 +14,13 @@ import {
   Users,
   Activity,
 } from 'lucide-react';
-import { normalizeTournamentName } from '@/lib/types';
+import { normalizeTournamentName, normalizeWalletNumber } from '@/lib/types';
 
 interface TeamRecord {
   registrationId: string;
   mode: string;
   teamName: string;
+  teamCode: string;
   leaderName: string;
   leaderPhone: string;
   players: { name: string; uid: string }[];
@@ -74,6 +76,8 @@ export default function ManagerDashboardPage() {
         setCfgForm({
           ...(json.data.config || {}),
           tournament_name: normalizeTournamentName(json.data.config?.tournament_name),
+          bkash_number: normalizeWalletNumber(json.data.config?.bkash_number),
+          nagad_number: normalizeWalletNumber(json.data.config?.nagad_number),
         });
         setRoomForm({
           roomId: json.data.room?.roomId || '',
@@ -131,11 +135,17 @@ export default function ManagerDashboardPage() {
     e.preventDefault();
     setSaving(true);
     setBannerMsg(null);
+    const updates = {
+      ...cfgForm,
+      bkash_number: normalizeWalletNumber(cfgForm.bkash_number),
+      nagad_number: normalizeWalletNumber(cfgForm.nagad_number),
+    };
+    setCfgForm(updates);
     try {
       const res = await fetch('/api/manager/config', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ updates: cfgForm }),
+        body: JSON.stringify({ updates }),
       });
       const json = await res.json();
       setBannerMsg(json.ok ? 'Tournament configuration saved to Google Sheet.' : `Error: ${json.error}`);
@@ -192,81 +202,111 @@ export default function ManagerDashboardPage() {
 
   return (
     <div className="min-h-screen bg-arena-950 text-slate-100">
-      <header className="border-b border-red-950/60 bg-arena-900">
-        <div className="max-w-7xl mx-auto px-4 h-16 flex items-center justify-between gap-4">
-          <div>
-            <span className="text-[11px] font-mono font-bold uppercase tracking-widest text-volt-400 block">
-              ORGANIZER CONTROL ROOM
-            </span>
-            <span className="font-display text-lg font-bold uppercase text-white">
-              {normalizeTournamentName(data.config.tournament_name)}
-            </span>
+      <header className="border-b border-white/10 bg-arena-900/95">
+        <div className="mx-auto flex min-h-16 max-w-[1440px] items-center justify-between gap-3 px-3 py-2 sm:px-5 lg:px-8">
+          <div className="flex min-w-0 items-center gap-2 sm:gap-3">
+            <Image
+              src="/images/logos/bbc-logo.png"
+              alt="Baliadangi BOOYAH Community"
+              width={720}
+              height={276}
+              priority
+              className="h-6 sm:h-8 w-auto shrink-0 object-contain"
+            />
+            <div className="min-w-0">
+              <span className="block text-[9px] font-mono font-bold uppercase tracking-[0.16em] text-volt-300 sm:text-[11px] sm:tracking-widest">
+                Organizer control room
+              </span>
+              <span className="block truncate font-display text-xs font-bold uppercase text-white sm:text-lg">
+                {normalizeTournamentName(data.config.tournament_name)}
+              </span>
+            </div>
           </div>
 
-          <div className="flex items-center gap-3">
-            <span className="hidden sm:inline text-xs text-slate-400">{data.manager.email}</span>
+          <div className="flex shrink-0 items-center gap-2 sm:gap-3">
+            <span className="hidden text-xs text-slate-400 lg:inline">{data.manager.email}</span>
             <button
               type="button"
               onClick={loadOverview}
+              aria-label="Refresh dashboard data"
               title="Refresh from Google Sheet"
-              className="p-2 rounded border border-slate-700 hover:border-volt-400 text-slate-300"
+              className="inline-flex h-10 w-10 items-center justify-center rounded-xl border border-white/10 bg-white/[0.04] text-slate-300 transition hover:border-volt-400/60 hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-volt-400"
             >
               <RefreshCw className="w-4 h-4" />
             </button>
             <button
               type="button"
               onClick={handleLogout}
-              className="inline-flex items-center gap-1.5 bg-rose-500/15 hover:bg-rose-500/25 border border-rose-500/40 text-rose-300 text-xs font-bold uppercase px-3 py-2 rounded"
+              className="inline-flex h-10 items-center gap-2 rounded-xl border border-rose-400/20 bg-rose-400/10 px-3 text-xs font-bold text-rose-200 transition hover:bg-rose-400/20 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-rose-300"
             >
               <LogOut className="w-3.5 h-3.5" />
-              Logout
+              <span className="hidden sm:inline">Sign out</span>
             </button>
           </div>
         </div>
       </header>
 
-      <main className="max-w-7xl mx-auto px-4 py-6 space-y-6">
+      <main className="mx-auto w-full max-w-[1440px] space-y-6 px-3 py-5 sm:px-5 sm:py-8 lg:px-8">
         {bannerMsg && (
-          <div className="bg-volt-500/15 border border-volt-400/40 text-zinc-100 px-4 py-3 rounded text-sm">
+          <div role="status" aria-live="polite" className="rounded-2xl border border-volt-400/30 bg-volt-500/10 px-4 py-3 text-sm text-zinc-100">
             {bannerMsg}
           </div>
         )}
 
-        <div className="grid grid-cols-2 lg:grid-cols-5 gap-3">
-          <div className="bg-arena-900 border border-zinc-800 rounded p-4">
-            <div className="text-xs uppercase text-zinc-400">Pending Review</div>
-            <div className="font-display text-3xl font-bold text-trophy-400 mt-1">{pendingCount}</div>
+        <section className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
+          <div>
+            <p className="text-xs font-bold uppercase tracking-[0.18em] text-volt-300">Organizer workspace</p>
+            <h1 className="mt-1 font-display text-2xl font-bold text-white sm:text-3xl">Welcome back</h1>
+            <p className="mt-1 max-w-2xl text-sm text-slate-400">
+              A quick look at your tournament. Review registrations and keep everything running smoothly.
+            </p>
           </div>
-          <div className="bg-arena-900 border border-zinc-800 rounded p-4">
-            <div className="text-xs uppercase text-zinc-400">Approved Teams</div>
-            <div className="font-display text-3xl font-bold text-emerald-400 mt-1">{approvedCount}</div>
+          <div className="inline-flex w-fit items-center gap-2 rounded-full border border-emerald-400/20 bg-emerald-400/[0.08] px-3 py-2 text-xs font-medium text-emerald-200">
+            <span className="h-2 w-2 rounded-full bg-emerald-400" />
+            {data.teams.length} {data.teams.length === 1 ? 'registration' : 'registrations'} in total
           </div>
-          <div className="bg-arena-900 border border-slate-800 rounded p-4">
-            <div className="text-xs uppercase text-slate-400">Solo Slots</div>
-            <div className="font-display text-2xl font-bold text-white mt-1">
+        </section>
+
+        <section aria-label="Tournament overview" className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-5">
+          <div className="min-w-0 rounded-2xl border border-trophy-400/15 bg-gradient-to-br from-trophy-400/[0.08] to-arena-900 p-4 sm:p-5">
+            <div className="text-[11px] font-bold uppercase tracking-wider text-zinc-400">Needs review</div>
+            <div className="mt-2 font-display text-3xl font-bold text-trophy-400">{pendingCount}</div>
+            <div className="mt-1 text-xs text-zinc-500">Payments waiting for you</div>
+          </div>
+          <div className="min-w-0 rounded-2xl border border-emerald-400/15 bg-gradient-to-br from-emerald-400/[0.08] to-arena-900 p-4 sm:p-5">
+            <div className="text-[11px] font-bold uppercase tracking-wider text-zinc-400">Approved</div>
+            <div className="mt-2 font-display text-3xl font-bold text-emerald-400">{approvedCount}</div>
+            <div className="mt-1 text-xs text-zinc-500">Teams ready to compete</div>
+          </div>
+          <div className="min-w-0 rounded-2xl border border-white/10 bg-arena-900 p-4 sm:p-5">
+            <div className="text-[11px] font-bold uppercase tracking-wider text-slate-400">Solo slots</div>
+            <div className="mt-2 font-display text-2xl font-bold text-white">
               {data.slotCounts.SOLO || 0} / {data.config.max_slots_solo || 0}
             </div>
+            <div className="mt-1 text-xs text-zinc-500">Registered / capacity</div>
           </div>
-          <div className="bg-arena-900 border border-slate-800 rounded p-4">
-            <div className="text-xs uppercase text-slate-400">Duo Slots</div>
-            <div className="font-display text-2xl font-bold text-white mt-1">
+          <div className="min-w-0 rounded-2xl border border-white/10 bg-arena-900 p-4 sm:p-5">
+            <div className="text-[11px] font-bold uppercase tracking-wider text-slate-400">Duo slots</div>
+            <div className="mt-2 font-display text-2xl font-bold text-white">
               {data.slotCounts.DUO || 0} / {data.config.max_slots_duo || 0}
             </div>
+            <div className="mt-1 text-xs text-zinc-500">Registered / capacity</div>
           </div>
-          <div className="bg-arena-900 border border-slate-800 rounded p-4">
-            <div className="text-xs uppercase text-slate-400">Squad Slots</div>
-            <div className="font-display text-2xl font-bold text-white mt-1">
+          <div className="col-span-2 min-w-0 rounded-2xl border border-white/10 bg-arena-900 p-4 sm:col-span-1 sm:p-5">
+            <div className="text-[11px] font-bold uppercase tracking-wider text-slate-400">Squad slots</div>
+            <div className="mt-2 font-display text-2xl font-bold text-white">
               {data.slotCounts.SQUAD || 0} / {data.config.max_slots_squad || 0}
             </div>
+            <div className="mt-1 text-xs text-zinc-500">Registered / capacity</div>
           </div>
-        </div>
+        </section>
 
-        <div className="flex flex-wrap gap-2 border-b border-slate-800 pb-3">
+        <nav aria-label="Organizer sections" className="grid grid-cols-2 gap-2 border-b border-white/10 pb-4 sm:flex sm:flex-wrap">
           {[
-            { id: 'teams', label: 'Teams & Payments', icon: Users },
-            { id: 'room', label: 'Room Credentials', icon: KeyRound },
-            { id: 'config', label: 'Event Settings & Announcements', icon: Settings },
-            { id: 'logs', label: 'Audit Logs', icon: Activity },
+            { id: 'teams', label: 'Teams & payments', icon: Users },
+            { id: 'room', label: 'Room setup', icon: KeyRound },
+            { id: 'config', label: 'Event settings', icon: Settings },
+            { id: 'logs', label: 'Activity log', icon: Activity },
           ].map((item) => {
             const Icon = item.icon;
             return (
@@ -274,35 +314,36 @@ export default function ManagerDashboardPage() {
                 key={item.id}
                 type="button"
                 onClick={() => setTab(item.id as typeof tab)}
-                className={`inline-flex items-center gap-2 px-4 py-2 rounded text-xs font-bold uppercase tracking-wider transition-colors ${
+                aria-pressed={tab === item.id}
+                className={`inline-flex min-h-12 min-w-0 items-center justify-center gap-2 rounded-xl px-2 sm:px-4 text-[11px] font-bold sm:text-xs ${
                   tab === item.id
-                    ? 'bg-volt-500 text-white'
-                    : 'bg-arena-900 text-zinc-300 hover:text-white border border-zinc-800'
+                    ? 'bg-volt-500 text-white shadow-[0_8px_24px_rgba(225,29,56,0.2)]'
+                    : 'border border-white/10 bg-white/[0.03] text-zinc-300 transition-colors hover:border-white/20 hover:text-white'
                 }`}
               >
-                <Icon className="w-4 h-4" />
+                <Icon className="h-4 w-4 shrink-0" />
                 {item.label}
               </button>
             );
           })}
-        </div>
+        </nav>
 
         {tab === 'teams' && (
           <div className="space-y-4">
-            <div className="flex flex-wrap items-center justify-between gap-3">
-              <div className="flex flex-wrap items-center gap-2.5 flex-1">
-                <input
-                  type="search"
-                  value={search}
-                  onChange={(e) => setSearch(e.target.value)}
-                  placeholder="Search team, TrxID, phone, or Reg ID..."
-                  className="bg-arena-900 border border-slate-700 rounded px-3.5 py-2 text-sm text-white w-full sm:w-72 outline-none focus:border-volt-400"
-                />
+            <div className="space-y-2.5">
+              <input
+                type="search"
+                value={search}
+                onChange={(e) => setSearch(e.target.value)}
+                placeholder="Search team, TrxID, phone, or Reg ID..."
+                className="w-full bg-arena-900 border border-slate-700 rounded px-3.5 py-2.5 text-sm text-white outline-none focus:border-volt-400"
+              />
+              <div className="grid grid-cols-2 gap-2 sm:flex sm:flex-wrap sm:items-center">
                 <select
                   value={modeFilter}
                   onChange={(e) => setModeFilter(e.target.value)}
                   aria-label="Filter by mode"
-                  className="bg-arena-900 border border-slate-700 rounded px-3 py-2 text-sm text-white"
+                  className="w-full sm:w-auto bg-arena-900 border border-slate-700 rounded px-3 py-2.5 text-sm text-white"
                 >
                   <option value="ALL">All Modes</option>
                   <option value="SOLO">Solo</option>
@@ -313,26 +354,121 @@ export default function ManagerDashboardPage() {
                   value={statusFilter}
                   onChange={(e) => setStatusFilter(e.target.value)}
                   aria-label="Filter by payment status"
-                  className="bg-arena-900 border border-slate-700 rounded px-3 py-2 text-sm text-white"
+                  className="w-full sm:w-auto bg-arena-900 border border-slate-700 rounded px-3 py-2.5 text-sm text-white"
                 >
                   <option value="ALL">All Statuses</option>
                   <option value="PENDING">Pending</option>
                   <option value="APPROVED">Approved</option>
                   <option value="REJECTED">Rejected</option>
                 </select>
+                <a
+                  href={`/api/manager/export?mode=${modeFilter}&status=${statusFilter}`}
+                  className="col-span-2 inline-flex items-center justify-center gap-2 bg-arena-800 hover:bg-arena-700 border border-slate-700 text-xs font-bold uppercase tracking-wider px-4 py-2.5 rounded text-white sm:col-span-1 sm:ml-auto"
+                >
+                  <Download className="w-4 h-4 text-volt-400" />
+                  Export CSV
+                </a>
               </div>
-
-              <a
-                href={`/api/manager/export?mode=${modeFilter}&status=${statusFilter}`}
-                className="inline-flex items-center gap-2 bg-arena-800 hover:bg-arena-700 border border-slate-700 text-xs font-bold uppercase tracking-wider px-4 py-2.5 rounded text-white"
-              >
-                <Download className="w-4 h-4 text-volt-400" />
-                Export CSV
-              </a>
             </div>
 
-            <div className="overflow-x-auto bg-arena-900 border border-slate-800 rounded-lg">
-              <table className="w-full text-left text-sm border-collapse">
+            <div className="grid gap-3 lg:hidden">
+              {filteredTeams.map((t) => (
+                <article key={t.registrationId} className="min-w-0 rounded-2xl border border-white/10 bg-arena-900 p-4 shadow-lg shadow-black/10">
+                  <div className="flex items-start justify-between gap-3">
+                    <div className="min-w-0">
+                      <h2 className="break-words font-bold text-white">{t.teamName}</h2>
+                      <p className="mt-1 text-xs font-mono text-volt-300">
+                        {t.mode} <span className="text-slate-600">/</span> {t.registrationId}
+                      </p>
+                    </div>
+                    <span
+                      className={`shrink-0 rounded-full px-2.5 py-1 text-[10px] font-bold uppercase ${
+                        t.payment?.status === 'APPROVED'
+                          ? 'bg-emerald-500/15 text-emerald-300'
+                          : t.payment?.status === 'REJECTED'
+                          ? 'bg-rose-500/15 text-rose-300'
+                          : 'bg-trophy-500/15 text-trophy-400'
+                      }`}
+                    >
+                      {t.payment?.status || t.status}
+                    </span>
+                  </div>
+
+                  <p className="mt-3 break-all rounded-lg bg-black/20 px-3 py-2 text-xs text-slate-400">
+                    Team code: <span className="font-mono text-slate-200">
+                      {t.teamCode || 'Not stored when this team registered'}
+                    </span>
+                  </p>
+
+                  <div className="mt-4 grid gap-4 border-t border-white/[0.07] pt-4 sm:grid-cols-2">
+                    <section className="min-w-0">
+                      <h3 className="text-[10px] font-bold uppercase tracking-wider text-slate-500">Captain & roster</h3>
+                      <p className="mt-1 break-words text-sm font-medium text-slate-200">{t.leaderName}</p>
+                      <p className="break-all text-xs text-slate-400">{t.leaderPhone}</p>
+                      <ul className="mt-2 space-y-1 text-xs text-slate-400">
+                        {t.players.map((p, idx) => (
+                          <li key={idx} className="break-words">
+                            {p.name} <span className="font-mono text-slate-500">({p.uid})</span>
+                          </li>
+                        ))}
+                        {t.subName && (
+                          <li className="break-words text-slate-500">
+                            Substitute: {t.subName} <span className="font-mono">({t.subUid})</span>
+                          </li>
+                        )}
+                      </ul>
+                    </section>
+
+                    <section className="min-w-0">
+                      <h3 className="text-[10px] font-bold uppercase tracking-wider text-slate-500">Payment claim</h3>
+                      {t.payment ? (
+                        <div className="mt-1 space-y-1 text-sm">
+                          <p className="font-semibold text-slate-200">{t.payment.method} · {t.payment.amount} BDT</p>
+                          <p className="break-all font-mono text-xs text-trophy-400">TrxID: {t.payment.transactionId}</p>
+                          <p className="break-all text-xs text-slate-400">Sent from {t.payment.senderPhone}</p>
+                          {t.payment.rejectionReason && (
+                            <p className="break-words pt-1 text-xs text-rose-300">{t.payment.rejectionReason}</p>
+                          )}
+                        </div>
+                      ) : (
+                        <p className="mt-1 text-sm text-slate-500">No payment claim yet</p>
+                      )}
+                    </section>
+                  </div>
+
+                  {t.payment && (
+                    <div className="mt-4 flex gap-2 border-t border-white/[0.07] pt-4">
+                      <button
+                        type="button"
+                        disabled={saving || t.payment.status === 'APPROVED'}
+                        onClick={() => handleDecision(t.payment!.paymentId, 'APPROVED')}
+                        className="inline-flex min-h-11 flex-1 items-center justify-center gap-1.5 rounded-xl border border-emerald-400/30 bg-emerald-400/10 px-3 text-xs font-bold text-emerald-200 transition hover:bg-emerald-400/20 disabled:opacity-40"
+                      >
+                        <Check className="h-4 w-4" />
+                        Approve
+                      </button>
+                      <button
+                        type="button"
+                        disabled={saving || t.payment.status === 'REJECTED'}
+                        onClick={() => handleDecision(t.payment!.paymentId, 'REJECTED')}
+                        className="inline-flex min-h-11 flex-1 items-center justify-center gap-1.5 rounded-xl border border-rose-400/30 bg-rose-400/10 px-3 text-xs font-bold text-rose-200 transition hover:bg-rose-400/20 disabled:opacity-40"
+                      >
+                        <X className="h-4 w-4" />
+                        Reject
+                      </button>
+                    </div>
+                  )}
+                </article>
+              ))}
+              {filteredTeams.length === 0 && (
+                <p className="rounded-2xl border border-white/10 bg-arena-900 p-6 text-center text-sm text-slate-400">
+                  No teams match the current filters. Try changing your search or selections.
+                </p>
+              )}
+            </div>
+
+            <div className="hidden overflow-x-auto rounded-2xl border border-white/10 bg-arena-900 lg:block">
+              <table className="w-full min-w-[980px] border-collapse text-left text-sm">
                 <thead>
                   <tr className="border-b border-slate-800 text-xs uppercase text-slate-400 bg-arena-950/60">
                     <th className="p-3.5">Team / Mode</th>
@@ -349,6 +485,9 @@ export default function ManagerDashboardPage() {
                         <div className="font-bold text-white">{t.teamName}</div>
                         <div className="text-xs font-mono text-volt-400">
                           {t.mode} • {t.registrationId}
+                        </div>
+                        <div className="mt-1 break-all text-[11px] font-mono text-trophy-400">
+                          Team Code: {t.teamCode || 'Not stored when this team registered'}
                         </div>
                       </td>
                       <td className="p-3.5">
@@ -428,7 +567,7 @@ export default function ManagerDashboardPage() {
                   {filteredTeams.length === 0 && (
                     <tr>
                       <td colSpan={5} className="p-6 text-center text-slate-400">
-                        No teams match the current filter.
+                        No teams match the current filters.
                       </td>
                     </tr>
                   )}
@@ -556,29 +695,61 @@ export default function ManagerDashboardPage() {
         )}
 
         {tab === 'logs' && (
-          <div className="bg-arena-900 border border-slate-800 rounded-lg overflow-hidden">
-            <table className="w-full text-left text-xs">
-              <thead>
-                <tr className="border-b border-slate-800 bg-arena-950 text-slate-400 uppercase">
-                  <th className="p-3">Time</th>
-                  <th className="p-3">Manager</th>
-                  <th className="p-3">Action</th>
-                  <th className="p-3">Target</th>
-                  <th className="p-3">Details</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-slate-800">
-                {data.logs.map((l) => (
-                  <tr key={l.logId}>
-                    <td className="p-3 font-mono text-slate-400">{l.timestamp}</td>
-                    <td className="p-3 text-slate-200">{l.manager}</td>
-                    <td className="p-3 font-bold text-volt-400">{l.action}</td>
-                    <td className="p-3 font-mono text-slate-300">{l.target}</td>
-                    <td className="p-3 text-slate-400">{l.details}</td>
+          <div className="space-y-3">
+            <div className="grid gap-3 md:hidden">
+              {data.logs.map((l) => (
+                <article key={l.logId} className="rounded-lg border border-slate-800 bg-arena-900 p-3.5 text-xs">
+                  <dl className="grid grid-cols-[auto_1fr] gap-x-3 gap-y-2">
+                    <dt className="text-slate-500">Time</dt>
+                    <dd className="break-words font-mono text-slate-300">{l.timestamp}</dd>
+                    <dt className="text-slate-500">Manager</dt>
+                    <dd className="break-words text-slate-200">{l.manager}</dd>
+                    <dt className="text-slate-500">Action</dt>
+                    <dd className="break-words font-bold text-volt-400">{l.action}</dd>
+                    <dt className="text-slate-500">Target</dt>
+                    <dd className="break-words font-mono text-slate-300">{l.target}</dd>
+                    <dt className="text-slate-500">Details</dt>
+                    <dd className="break-words text-slate-400">{l.details}</dd>
+                  </dl>
+                </article>
+              ))}
+              {data.logs.length === 0 && (
+                <p className="rounded-lg border border-slate-800 bg-arena-900 p-4 text-center text-sm text-slate-400">
+                  No audit log entries yet.
+                </p>
+              )}
+            </div>
+            <div className="hidden overflow-x-auto rounded-lg border border-slate-800 bg-arena-900 md:block">
+              <table className="w-full min-w-[720px] text-left text-xs">
+                <thead>
+                  <tr className="border-b border-slate-800 bg-arena-950 text-slate-400 uppercase">
+                    <th className="p-3">Time</th>
+                    <th className="p-3">Manager</th>
+                    <th className="p-3">Action</th>
+                    <th className="p-3">Target</th>
+                    <th className="p-3">Details</th>
                   </tr>
-                ))}
-              </tbody>
-            </table>
+                </thead>
+                <tbody className="divide-y divide-slate-800">
+                  {data.logs.map((l) => (
+                    <tr key={l.logId}>
+                      <td className="p-3 font-mono text-slate-400">{l.timestamp}</td>
+                      <td className="p-3 text-slate-200">{l.manager}</td>
+                      <td className="p-3 font-bold text-volt-400">{l.action}</td>
+                      <td className="p-3 font-mono text-slate-300">{l.target}</td>
+                      <td className="p-3 text-slate-400">{l.details}</td>
+                    </tr>
+                  ))}
+                  {data.logs.length === 0 && (
+                    <tr>
+                      <td colSpan={5} className="p-6 text-center text-slate-400">
+                        No audit log entries yet.
+                      </td>
+                    </tr>
+                  )}
+                </tbody>
+              </table>
+            </div>
           </div>
         )}
       </main>

@@ -27,6 +27,7 @@ const HEADERS = {
     'status',
     'created_time',
     'updated_time',
+    'team_code',
   ],
   [SHEET_NAMES.PAYMENTS]: [
     'payment_id',
@@ -214,7 +215,7 @@ function handlePublicGetConfig_() {
   return {
     ok: true,
     data: {
-      tournamentName: 'Baliadangi BOOYAH Cup R1',
+      tournamentName: cfg.tournament_name || 'Baliadangi BOOYAH Cup R1',
       organizerName: cfg.organizer_name || '',
       description: cfg.description || '',
       registrationStatus: 'OPEN',
@@ -297,8 +298,11 @@ function handlePublicRegister_(payload, clientIp) {
       cleanPlayers.push({ name: pName, uid: pUid });
     }
 
-    if ((subName && !subUid) || (!subName && subUid)) {
-      return { ok: false, error: 'If adding a substitute, both substitute name and UID are required.' };
+    if (!subName || subName.length < 2 || !subUid) {
+      return { ok: false, error: 'Substitute name and a valid Free Fire UID are required for every registration.' };
+    }
+    if (!/^\d{8,12}$/.test(subUid)) {
+      return { ok: false, error: 'Substitute Free Fire UID must be 8-12 digits.' };
     }
     if (subUid && uidSet.has(subUid)) {
       return { ok: false, error: 'Substitute UID cannot match a main roster UID.' };
@@ -332,7 +336,11 @@ function handlePublicRegister_(payload, clientIp) {
 
     const regRows = regSheet.getDataRange().getValues();
     for (let i = 1; i < regRows.length; i++) {
-      if (regRows[i][2] === mode && regRows[i][5] === leaderPhone && regRows[i][9] !== 'REJECTED') {
+      if (
+        regRows[i][2] === mode &&
+        normalizeBdPhone_(regRows[i][5]) === leaderPhone &&
+        regRows[i][9] !== 'REJECTED'
+      ) {
         return { ok: false, error: 'This phone number already has an active registration in ' + mode + '.' };
       }
     }
@@ -350,6 +358,13 @@ function handlePublicRegister_(payload, clientIp) {
     const teamCodeHash = sha256Hex_(rawTeamCode);
     const now = new Date().toISOString();
 
+    const teamCodeColumn = HEADERS[SHEET_NAMES.REGISTRATIONS].length;
+    const teamCodeHeader = regSheet.getRange(1, teamCodeColumn);
+    if (String(teamCodeHeader.getValue()).trim() !== 'team_code') {
+      teamCodeHeader.setValue('team_code');
+    }
+
+    setNextRowTextFormats_(regSheet, [2, 6, 9, 13]);
     regSheet.appendRow([
       registrationId,
       teamCodeHash,
@@ -363,8 +378,10 @@ function handlePublicRegister_(payload, clientIp) {
       'PENDING',
       now,
       now,
+      rawTeamCode,
     ]);
 
+    setNextRowTextFormats_(paySheet, [4, 5]);
     paySheet.appendRow([
       paymentId,
       registrationId,
@@ -546,7 +563,7 @@ function handleManagerOverview_(sessionToken) {
       paymentId: payRows[i][0],
       registrationId: payRows[i][1],
       method: payRows[i][2],
-      senderPhone: payRows[i][3],
+      senderPhone: normalizeBdPhone_(payRows[i][3]) || String(payRows[i][3] ?? ''),
       transactionId: payRows[i][4],
       amount: payRows[i][5],
       status: payRows[i][6],
@@ -565,12 +582,13 @@ function handleManagerOverview_(sessionToken) {
       mode: regRows[i][2],
       teamName: regRows[i][3],
       leaderName: regRows[i][4],
-      leaderPhone: String(regRows[i][5] ?? ''),
+      leaderPhone: normalizeBdPhone_(regRows[i][5]) || String(regRows[i][5] ?? ''),
       players: safeJsonParse_(regRows[i][6], []),
       subName: regRows[i][7],
       subUid: regRows[i][8],
       status: regRows[i][9],
       createdTime: regRows[i][10],
+      teamCode: String(regRows[i][12] ?? ''),
       payment: paymentsByReg[regId] || null,
     });
   }
@@ -704,15 +722,20 @@ function handleManagerUpdateConfig_(sessionToken, payload) {
   allowedKeys.forEach((key) => {
     if (Object.prototype.hasOwnProperty.call(updates, key)) {
       let val = String(updates[key] ?? '').trim();
+    const isWalletNumber = key === 'bkash_number' || key === 'nagad_number';
+    if (isWalletNumber) val = normalizeWalletNumber_(val);
       if ((key === 'hero_banner_url' || key === 'event_logo_url') && val !== '') {
         if (!val.startsWith('https://') && !val.startsWith('/images/')) {
           throw userError_('Image URLs must use HTTPS or a local /images/ path.');
         }
       }
       if (rowMap[key]) {
+        if (isWalletNumber) sheet.getRange(rowMap[key], 2).setNumberFormat('@');
         sheet.getRange(rowMap[key], 2, 1, 3).setValues([[val, now, session.email]]);
       } else {
-        sheet.appendRow([key, val, now, session.email]);
+        const newRow = sheet.getLastRow() + 1;
+        if (isWalletNumber) sheet.getRange(newRow, 2).setNumberFormat('@');
+        sheet.getRange(newRow, 1, 1, 4).setValues([[key, val, now, session.email]]);
       }
       updatedCount++;
     }
@@ -736,6 +759,7 @@ function handleManagerUpdateRoom_(sessionToken, payload) {
   const sheet = ss.getSheetByName(SHEET_NAMES.ROOM);
   const now = new Date().toISOString();
 
+  sheet.getRange(2, 1, 1, 2).setNumberFormat('@');
   sheet.getRange(2, 1, 1, 5).setValues([[roomId, password, releaseTime, now, session.email]]);
   appendLog_(session.email, 'UPDATE_ROOM', 'ROOM_CREDENTIALS', 'Updated room credentials / release time');
   return { ok: true };
@@ -871,7 +895,16 @@ function getConfigMap_() {
   for (let i = 1; i < rows.length; i++) {
     if (rows[i][0]) map[String(rows[i][0]).trim()] = String(rows[i][1] ?? '');
   }
+  map.bkash_number = normalizeWalletNumber_(map.bkash_number || '');
+  map.nagad_number = normalizeWalletNumber_(map.nagad_number || '');
   return map;
+}
+
+function normalizeWalletNumber_(value) {
+  const number = String(value ?? '').trim();
+  const digits = number.replace(/[^\d]/g, '');
+  if (/^8801[3-9]\d{8}$/.test(digits)) return '0' + digits.slice(3);
+  return /^1[3-9]\d{8}$/.test(digits) ? '0' + digits : number;
 }
 
 function getSlotCounts_() {
@@ -923,6 +956,55 @@ function normalizeBdPhone_(input) {
   if (/^8801[3-9]\d{8}$/.test(digits)) return '0' + digits.slice(3);
   if (/^1[3-9]\d{8}$/.test(digits)) return '0' + digits;
   return '';
+}
+
+function fixLeadingZeroPhoneNumbers() {
+  const lock = LockService.getScriptLock();
+  lock.waitLock(15000);
+
+  try {
+    const ss = SpreadsheetApp.getActiveSpreadsheet();
+    let updated = 0;
+    updated += normalizePhoneColumnToText_(ss.getSheetByName(SHEET_NAMES.REGISTRATIONS), 6);
+    updated += normalizePhoneColumnToText_(ss.getSheetByName(SHEET_NAMES.PAYMENTS), 4);
+
+    const configSheet = ss.getSheetByName(SHEET_NAMES.CONFIG);
+    const configRows = configSheet.getDataRange().getValues();
+    for (let i = 1; i < configRows.length; i++) {
+      if (configRows[i][0] === 'bkash_number' || configRows[i][0] === 'nagad_number') {
+        if (normalizePhoneCellToText_(configSheet.getRange(i + 1, 2))) updated++;
+      }
+    }
+
+    Logger.log('Restored and formatted ' + updated + ' phone number cell(s) as text.');
+  } finally {
+    lock.releaseLock();
+  }
+}
+
+function normalizePhoneColumnToText_(sheet, column) {
+  if (!sheet) throw new Error('Required phone-number sheet was not found.');
+  let updated = 0;
+  for (let row = 2; row <= sheet.getLastRow(); row++) {
+    if (normalizePhoneCellToText_(sheet.getRange(row, column))) updated++;
+  }
+  return updated;
+}
+
+function normalizePhoneCellToText_(cell) {
+  const value = cell.getValue();
+  const phone = normalizeBdPhone_(value);
+  if (!phone) return false;
+  if (String(value) === phone && cell.getNumberFormat() === '@') return false;
+
+  cell.setNumberFormat('@');
+  cell.setValue(phone);
+  return true;
+}
+
+function setNextRowTextFormats_(sheet, columns) {
+  const nextRow = sheet.getLastRow() + 1;
+  columns.forEach((column) => sheet.getRange(nextRow, column).setNumberFormat('@'));
 }
 
 function normalizeTeamCode_(input) {

@@ -5,10 +5,20 @@ export type PaymentStatus = 'PENDING' | 'APPROVED' | 'REJECTED';
 
 export function normalizeTournamentName(name?: string): string {
   const normalized = String(name || '').trim();
-  if (!normalized || /\bdhaka\b.*\bcommunity\b.*\bclash\b.*\bs1\b/i.test(normalized)) {
+  if (!normalized) {
     return 'Baliadangi BOOYAH Cup R1';
   }
   return normalized;
+}
+
+export function normalizeWalletNumber(raw?: string): string {
+  const number = String(raw || '').trim();
+  const digits = number.replace(/[^\d]/g, '');
+
+  if (/^8801[3-9]\d{8}$/.test(digits)) return `0${digits.slice(3)}`;
+  if (/^1[3-9]\d{8}$/.test(digits)) return `0${digits}`;
+  if (/^01[3-9]\d{8}$/.test(digits)) return digits;
+  return number;
 }
 
 export interface PublicTournamentConfig {

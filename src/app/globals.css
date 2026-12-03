@@ -4,12 +4,24 @@
 
 :root {
   color-scheme: dark;
+  scroll-behavior: smooth;
+  scrollbar-width: none;
+}
+
+* {
+  scrollbar-width: none;
+  -ms-overflow-style: none;
+}
+
+*::-webkit-scrollbar {
+  display: none;
 }
 
 body {
   background-color: #050507;
   color: #f4f4f5;
   overflow-x: hidden;
+  scrollbar-width: none;
 }
 
 .broadcast-grid {

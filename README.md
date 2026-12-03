@@ -86,7 +86,7 @@ Words in `code font` are exact identifiers: environment variable names, sheet na
 
 1. **See the event** — tournament name, organizer, description, announcement banner, prize pool, match date, countdown, enabled modes, entry fees, slots used and remaining, rules, payment numbers, and support contact.
 2. **Register a team** — choose SOLO (1 player), DUO (2 players), or SQUAD (4 players plus an optional substitute), enter the captain's details and each player's in-game name and Free Fire UID, then submit a bKash or Nagad payment claim with the sender number and transaction ID.
-3. **Receive a one-time Team Code** — after a successful registration the website shows a Team Code such as `FF-ABCD-EFGH`. This is the player's private key for status and room lookup. It is shown once and is not recoverable; only a hash is stored.
+3. **Receive a private Team Code** — after a successful registration the website shows a Team Code such as `FF-ABCD-EFGH`. The code is used for status and room lookup, and organizers can retrieve it from the private control room if needed.
 4. **Check status** — enter the Team Code plus the registered captain phone number to see the roster and payment status (`PENDING`, `APPROVED`, or `REJECTED`, with the rejection reason if any).
 5. **Reveal room credentials** — once the payment is approved **and** the organizer's release time has passed, the same lookup page can reveal the room ID and password.
 
@@ -113,7 +113,7 @@ Words in `code font` are exact identifiers: environment variable names, sheet na
 1. **Rumi sees the event.** The homepage loads the tournament name, prize pool, date, rules, entry fees, and payment numbers from the organizer's Google Sheet.
 2. **Rumi registers a SQUAD.** Rumi enters the team name, captain phone, and four players' in-game names and UIDs. The website checks the format before submitting.
 3. **Rumi pays by bKash.** Rumi sends 400 BDT to the official number, then enters the bKash sender number and transaction ID on step 3.
-4. **Rumi receives a Team Code.** The website stores the registration and payment claim, then shows a code like `FF-ABCD-EFGH`. This is the only time the code is shown. Rumi saves it.
+4. **Rumi receives a Team Code.** The website stores the registration, payment claim, and code, then shows a code like `FF-ABCD-EFGH`. Rumi saves it; organizers can also find it in the private control room.
 5. **The organizer checks the statement.** In the control room, the organizer sees the team and the claim. After matching the amount, sender, and TrxID, the organizer clicks Approve.
 6. **Rumi checks status.** Rumi enters the Team Code and captain phone on `/register`. The page now says `PAYMENT: APPROVED`.
 7. **The release time passes.** The organizer has already saved the room ID, password, and a release time of 7:45 PM. At 7:45 PM, the “Retrieve Room ID & Password” button starts working for approved teams.
@@ -127,7 +127,7 @@ If anything goes wrong, the organizer can read the audit log, and the player can
 | --- | --- |
 | Does the website take my money? | No. You send money through bKash/Nagad yourself; the site records the claim for the organizer to verify. |
 | Is this a betting or gambling site? | No. It is a community tournament registration and room-credential portal. |
-| Where is my Team Code? | It is shown once after registration. The site stores only a hash, so it cannot show it again. Contact the organizer if you lost it. |
+| Where is my Team Code? | It is shown after registration and is available to organizers in the private control room. Keep it private because it is used for status and room lookup. |
 | Why is my payment still pending? | The organizer has not reviewed it yet, or the amount/sender/TrxID did not match the statement. |
 | Why can't I see the room ID? | The payment must be approved **and** the organizer's release time must have passed. |
 | Can I change my roster? | There is no self-service editor. Contact the organizer; they can update the sheet directly if the rules allow it. |
@@ -232,7 +232,7 @@ Three rules explain almost everything:
 - [x] Shared-secret gateway authentication with constant-time comparison
 - [x] Script Properties for the backend secret (never in source)
 - [x] Server-only secret usage
-- [x] Team Code stored as SHA-256 hash
+- [x] Team Code hash verification with raw code available only in the private organizer sheet/control room
 - [x] Password hashing with per-user salt and 1,500 SHA-256 iterations
 - [x] Rate limiting through Apps Script cache
 - [x] Script lock around registration and payment decisions
@@ -722,7 +722,7 @@ Each key is one row. The backend converts values to numbers or lists where neede
 | Column | Header | Meaning |
 | --- | --- | --- |
 | A | `registration_id` | `REG-<MODE>-<12 hex>`, e.g. `REG-SQ-A1B2C3D4E5F6` |
-| B | `team_code_hash` | SHA-256 hex of the one-time Team Code (the raw code is never stored) |
+| B | `team_code_hash` | SHA-256 hex used to verify a Team Code during status and room lookup |
 | C | `mode` | `SOLO`, `DUO`, or `SQUAD` |
 | D | `team_name` | Team name; for SOLO this is the player's IGN |
 | E | `leader_name` | Captain / registrant name |
@@ -733,8 +733,13 @@ Each key is one row. The backend converts values to numbers or lists where neede
 | J | `status` | Registration status, mirrored from the payment decision |
 | K | `created_time` | ISO timestamp |
 | L | `updated_time` | ISO timestamp of the last status change |
+| M | `team_code` | Private Team Code shown after registration and available to organizers |
 
-**Column letters:** A through L.
+**Column letters:** A through M. Keep this spreadsheet private; column M contains raw Team Codes.
+
+### Preserve leading zeroes in phone numbers
+
+Google Sheets may interpret a phone number as a number and drop its leading `0`. The Apps Script now stores phone and numeric-identifier fields as text. After updating `Code.gs`, run `fixLeadingZeroPhoneNumbers()` once from the Apps Script editor to repair valid existing leader, sender, bKash, and Nagad numbers. A 10-digit Bangladesh number such as `1894582909` is restored as `01894582909`.
 
 ### `PAYMENT_RECORDS`
 
@@ -804,7 +809,7 @@ The dashboard shows the **last 40** rows, newest first.
 - **Bangladesh phone numbers** accept `01[3-9]XXXXXXXX` or `8801[3-9]XXXXXXXX`; they are stored in local `01...` form.
 - **Transaction IDs** are uppercased and must match `[A-Z0-9]{6,20}`.
 - **Config values are text in the sheet.** Numbers are parsed by the backend when read.
-- **Team Code is stored only as a hash.** If a player loses it, an organizer cannot recover it from the sheet; a manual reissue would require a deliberate data operation.
+- **Team Code storage:** a SHA-256 hash is used for lookup verification, and the raw code is kept in column M of the private sheet for organizer access. Registrations created before that column was added have no recoverable raw code.
 
 ---
 
@@ -1402,7 +1407,7 @@ These `code` values may appear in a failed `AppsScriptResponse`:
 | `APPS_SCRIPT_INTERNAL_SECRET` / `INTERNAL_API_SECRET` | `.env.local` + Script Properties | Next.js server, Apps Script | Must rotate both sides together |
 | `COOKIE_SIGNING_SECRET` | `.env.local` / host env | Next.js server only | Invalidates all manager cookies |
 | Manager passwords | Hashed in `MANAGER_ACCOUNTS` | Nobody (one-way hash) | Reset by replacing the account/hash |
-| Team Codes | Hash in sheet; raw shown once | Player only | Cannot be recovered; reissue manually |
+| Team Codes | Hash for verification; raw in private sheet | Player and organizers | Treat the raw code as a credential; keep the sheet private |
 | Deployment ID / `/exec` URL | Config and browser network tab | Public | Not a secret; changing it requires updating `APPS_SCRIPT_URL` |
 
 ### Gateway authentication
@@ -1931,7 +1936,7 @@ A Next.js 16 tournament website for a Free Fire community event, backed by a Goo
 2. **Next.js is the only client of Apps Script.** The browser calls `/api/*`; the server adds the shared secret. Never suggest calling Apps Script from the browser.
 3. **Two different secrets.** `APPS_SCRIPT_INTERNAL_SECRET` (Next ↔ Apps Script) and `COOKIE_SIGNING_SECRET` (manager cookie). The deployment ID is public and is not a secret.
 4. **Two gates for room credentials.** Payment must be `APPROVED` and the current time must be at or after `ROOM_CREDENTIALS.release_time`.
-5. **Team Code is shown once.** Only its SHA-256 hash is stored. Status lookup needs the Team Code plus the registered captain phone.
+5. **Team Code is shown after registration and kept for organizers.** The SHA-256 hash verifies status lookup; the raw code is stored in the private sheet/control room. Status lookup still needs the Team Code plus the registered captain phone.
 
 ### Canonical flows
 
@@ -1985,7 +1990,7 @@ Backend failing?
 ### What not to say
 
 - Do not claim payments are processed automatically. They are manually reviewed.
-- Do not claim the site stores raw Team Codes or plain passwords. It stores hashes.
+- Do not claim the site stores raw manager passwords or exposes Team Codes publicly. Raw Team Codes are kept only in the private organizer sheet/control room; the hash is used for lookup verification.
 - Do not claim the spreadsheet can be public. It must stay private.
 - Do not claim there is an automated test suite. There is not.
 - Do not claim the manager dashboard has role-based permissions. It does not.
@@ -2020,7 +2025,7 @@ Backend failing?
 | **`/dev` URL** | An editor-only URL that fails for server calls; never use it |
 | **Gateway secret** | The shared value authenticating Next.js to Apps Script |
 | **Cookie signing secret** | HMAC key protecting the manager session cookie |
-| **Team Code** | One-time player credential (`FF-XXXX-XXXX`); only its hash is stored |
+| **Team Code** | Private player credential (`FF-XXXX-XXXX`); hash used for verification and raw value retained in the private organizer sheet |
 | **IGN** | In-game name |
 | **UID** | Free Fire player ID, 8–12 digits |
 | **TrxID** | bKash/Nagad transaction identifier |
