@@ -200,6 +200,207 @@ body {
   }
 }
 
+.team-details-print {
+  position: absolute;
+  top: 0;
+  left: 0;
+  opacity: 0;
+  pointer-events: none;
+  box-sizing: border-box;
+  width: min(760px, calc(100vw - 32px));
+  padding: clamp(20px, 4vw, 36px);
+  background: #fff;
+  color: #111;
+  border-color: #ddd;
+  font-family: var(--font-space-grotesk), sans-serif;
+  font-size: 14px;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+
+.team-details-print * {
+  border-color: #ddd;
+}
+
+.team-details-print .pdf-header {
+  border-bottom: 2px solid #111;
+  padding-bottom: 18px;
+}
+
+.team-details-print .pdf-eyebrow {
+  margin: 0;
+  color: #444;
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+.team-details-print .pdf-title {
+  margin: 8px 0 10px;
+  font-size: 30px;
+  line-height: 1.2;
+  overflow-wrap: anywhere;
+}
+
+.team-details-print .pdf-status {
+  display: inline-block;
+  border: 1px solid #999;
+  border-radius: 4px;
+  background: #f3f3f3;
+  color: #111;
+  padding: 4px 10px;
+  font-size: 12px;
+  font-weight: 700;
+  text-transform: uppercase;
+}
+
+.team-details-print .pdf-caption {
+  margin: 10px 0 0;
+  color: #555;
+}
+
+.team-details-print .pdf-section {
+  margin-top: 22px;
+  break-inside: avoid;
+}
+
+.team-details-print .pdf-section-title {
+  margin: 0 0 12px;
+  border-bottom: 1px solid #ddd;
+  padding-bottom: 7px;
+  color: #111;
+  font-size: 16px;
+  font-weight: 700;
+}
+
+.team-details-print .pdf-details-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(210px, 1fr));
+  gap: 12px 20px;
+  margin: 0;
+}
+
+.team-details-print .pdf-payment-summary {
+  display: grid;
+  grid-template-columns: minmax(140px, 0.7fr) minmax(0, 1.8fr);
+  gap: 12px 20px;
+  margin: 0 0 12px;
+}
+
+.team-details-print .pdf-details-grid > div,
+.team-details-print .pdf-payment-summary > div {
+  min-width: 0;
+}
+
+.team-details-print .pdf-details-grid dt,
+.team-details-print .pdf-payment-summary dt {
+  color: #555;
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+
+.team-details-print .pdf-details-grid dd,
+.team-details-print .pdf-payment-summary dd {
+  margin: 3px 0 0;
+  color: #111;
+  font-size: 14px;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
+.team-details-print .pdf-monospace {
+  font-family: var(--font-space-mono), monospace;
+  overflow-wrap: anywhere;
+}
+
+.team-details-print .pdf-detail-wide {
+  grid-column: 1 / -1;
+}
+
+.team-details-print .pdf-roster {
+  width: 100%;
+  border-collapse: collapse;
+  table-layout: fixed;
+  font-size: 13px;
+}
+
+.team-details-print .pdf-roster th,
+.team-details-print .pdf-roster td {
+  border-bottom: 1px solid #ddd;
+  padding: 9px 8px;
+  text-align: left;
+  vertical-align: top;
+  overflow-wrap: anywhere;
+}
+
+.team-details-print .pdf-roster th {
+  background: #f3f3f3;
+  color: #111;
+  font-size: 11px;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+
+.team-details-print .pdf-roster th:first-child,
+.team-details-print .pdf-roster td:first-child {
+  width: 54px;
+}
+
+.team-details-print .pdf-roster th:last-child,
+.team-details-print .pdf-roster td:last-child {
+  width: 34%;
+}
+
+.team-details-print .pdf-room-note {
+  border: 1px solid #ddd;
+  border-left: 3px solid #111;
+  background: #f8f8f8;
+  padding: 12px 14px;
+  color: #111;
+}
+
+.team-details-print .pdf-room-note p {
+  margin: 0;
+}
+
+.team-details-print .pdf-room-note .pdf-release-time {
+  margin-top: 8px;
+}
+
+.team-details-print .pdf-footer {
+  margin-top: 24px;
+  border-top: 1px solid #ddd;
+  padding-top: 12px;
+  color: #555;
+  font-size: 11px;
+}
+
+@media screen and (max-width: 560px) {
+  .team-details-print .pdf-title {
+    font-size: 24px;
+  }
+
+  .team-details-print .pdf-details-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .team-details-print .pdf-payment-summary {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .team-details-print .pdf-roster {
+    font-size: 11px;
+  }
+
+  .team-details-print .pdf-roster th,
+  .team-details-print .pdf-roster td {
+    padding: 7px 4px;
+  }
+}
+
 @media print {
   @page {
     size: A4;
@@ -244,9 +445,9 @@ body {
   .team-details-print * {
     background-color: transparent !important;
     background-image: none !important;
-    border-color: #cbd5e1 !important;
+    border-color: #ccc !important;
     box-shadow: none !important;
-    color: #111827 !important;
+    color: #111 !important;
     text-shadow: none !important;
   }
 

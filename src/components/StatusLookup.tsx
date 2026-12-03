@@ -6,6 +6,21 @@ import { Search, Lock, Unlock, AlertCircle, KeyRound, Download } from 'lucide-re
 import { StatusLookupResult } from '@/lib/types';
 import { normalizeBdPhone } from '@/lib/validation';
 
+function formatBangladeshDateTime(value?: string): string {
+  if (!value) return 'Not available';
+
+  const date = new Date(value);
+  if (Number.isNaN(date.getTime())) return 'Not available';
+
+  const formattedDateTime = new Intl.DateTimeFormat('en-US', {
+    dateStyle: 'long',
+    timeStyle: 'short',
+    timeZone: 'Asia/Dhaka',
+  }).format(date);
+
+  return `${formattedDateTime} · Bangladesh time (UTC+06:00)`;
+}
+
 export function StatusLookup() {
   const [teamCode, setTeamCode] = useState('');
   const [leaderPhone, setLeaderPhone] = useState('');
@@ -16,6 +31,8 @@ export function StatusLookup() {
   const [roomCreds, setRoomCreds] = useState<{ roomId: string; password: string } | null>(null);
   const [roomError, setRoomError] = useState<string | null>(null);
   const [loadingRoom, setLoadingRoom] = useState(false);
+  const [downloadingPdf, setDownloadingPdf] = useState(false);
+  const [pdfError, setPdfError] = useState<string | null>(null);
 
   const handleLookup = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -63,6 +80,92 @@ export function StatusLookup() {
       setRoomError('Network error while requesting room credentials.');
     } finally {
       setLoadingRoom(false);
+    }
+  };
+
+  const handleDownloadPdf = async () => {
+    setPdfError(null);
+    setDownloadingPdf(true);
+
+    try {
+      const element = document.querySelector<HTMLElement>('.team-details-print');
+      if (!element) throw new Error('Approved team details are unavailable.');
+
+      const [{ default: html2canvas }, { jsPDF }] = await Promise.all([
+        import('html2canvas'),
+        import('jspdf'),
+      ]);
+      await document.fonts.ready;
+      const canvas = await html2canvas(element, {
+        scale: 2,
+        width: 760,
+        windowWidth: 800,
+        windowHeight: Math.max(1000, element.scrollHeight),
+        useCORS: true,
+        backgroundColor: '#ffffff',
+        scrollY: 0,
+        onclone: (_document, clonedElement) => {
+          clonedElement.style.position = 'fixed';
+          clonedElement.style.top = '0';
+          clonedElement.style.left = '0';
+          clonedElement.style.opacity = '1';
+
+          if (clonedElement.scrollHeight === 0) {
+            throw new Error('Approved team details rendered without content.');
+          }
+        },
+      });
+
+      if (canvas.width === 0 || canvas.height === 0) {
+        throw new Error('Approved team details rendered as an empty image.');
+      }
+
+      const context = canvas.getContext('2d');
+      if (!context) throw new Error('Unable to verify the generated PDF content.');
+      const pixels = context.getImageData(0, 0, canvas.width, canvas.height).data;
+      let visiblePixelCount = 0;
+      for (let index = 0; index < pixels.length; index += 16) {
+        if (pixels[index] < 245 || pixels[index + 1] < 245 || pixels[index + 2] < 245) {
+          visiblePixelCount += 1;
+        }
+      }
+      if (visiblePixelCount < 50) throw new Error('Approved team PDF capture is blank.');
+
+      const pdf = new jsPDF({ unit: 'mm', format: 'a4', orientation: 'portrait' });
+      const margin = 10;
+      const pageWidth = pdf.internal.pageSize.getWidth();
+      const pageHeight = pdf.internal.pageSize.getHeight();
+      const contentWidth = pageWidth - margin * 2;
+      const imageHeight = canvas.height * contentWidth / canvas.width;
+      const pageContentHeight = pageHeight - margin * 2;
+      const image = canvas.toDataURL('image/jpeg', 0.98);
+
+      pdf.addImage(image, 'JPEG', margin, margin, contentWidth, imageHeight);
+      let remainingHeight = imageHeight - pageContentHeight;
+      while (remainingHeight > 0) {
+        const imageTop = margin - (imageHeight - remainingHeight);
+        pdf.addPage();
+        pdf.addImage(image, 'JPEG', margin, imageTop, contentWidth, imageHeight);
+        remainingHeight -= pageContentHeight;
+      }
+
+      const pdfBlob = pdf.output('blob');
+      if (pdfBlob.size < 1024) throw new Error('Generated PDF file is empty or incomplete.');
+
+      const downloadUrl = URL.createObjectURL(pdfBlob);
+      const downloadLink = document.createElement('a');
+      downloadLink.href = downloadUrl;
+      downloadLink.download = `${result?.teamCode.toLowerCase() || 'approved-team'}.pdf`;
+      downloadLink.style.display = 'none';
+      document.body.appendChild(downloadLink);
+      downloadLink.click();
+      downloadLink.remove();
+      window.setTimeout(() => URL.revokeObjectURL(downloadUrl), 60_000);
+    } catch (downloadError) {
+      console.error('Failed to generate approved team PDF.', downloadError);
+      setPdfError('Unable to download the PDF. Please try again.');
+    } finally {
+      setDownloadingPdf(false);
     }
   };
 
@@ -121,15 +224,17 @@ export function StatusLookup() {
       {result && (
         <div className="space-y-4">
           {result.payment.status === 'APPROVED' && (
-            <div className="print-download-actions flex justify-end">
+            <div className="print-download-actions flex flex-col items-end">
               <button
                 type="button"
-                onClick={() => window.print()}
-                className="inline-flex items-center gap-2 rounded bg-volt-500 px-4 py-2.5 text-sm font-bold uppercase tracking-wide text-white transition-colors hover:bg-volt-400"
+                onClick={handleDownloadPdf}
+                disabled={downloadingPdf}
+                className="inline-flex items-center gap-2 rounded bg-volt-500 px-4 py-2.5 text-sm font-bold uppercase tracking-wide text-white transition-colors hover:bg-volt-400 disabled:cursor-wait disabled:opacity-60"
               >
                 <Download className="h-4 w-4" />
-                Download Approved Team PDF
+                {downloadingPdf ? 'Preparing PDF...' : 'Download Approved Team PDF'}
               </button>
+              {pdfError && <p role="alert" className="mt-2 text-right text-sm text-rose-300">{pdfError}</p>}
             </div>
           )}
 
@@ -220,84 +325,95 @@ export function StatusLookup() {
 
           {result.payment.status === 'APPROVED' && typeof document !== 'undefined' &&
             createPortal(
-              <div className="team-details-print hidden">
-                <header className="border-b-2 border-slate-400 pb-4">
-                  <p className="text-sm font-bold uppercase tracking-widest">{result.roomState.tournamentName || 'Free Fire Tournament'}</p>
-                  <h1 className="mt-2 text-2xl font-bold uppercase">Approved Team Registration</h1>
-                  <p className="mt-1 text-sm">Organizer payment approval: APPROVED</p>
+              <div className="team-details-print" aria-hidden="true">
+                <header className="pdf-header">
+                  <p className="pdf-eyebrow">{result.roomState.tournamentName || 'Free Fire Tournament'}</p>
+                  <h1 className="pdf-title">Approved Team Registration</h1>
+                  <div className="pdf-status">Payment approved</div>
+                  <p className="pdf-caption">Official registration details for your tournament team</p>
                 </header>
 
-                <section className="mt-5">
-                  <h2 className="mb-3 text-lg font-bold uppercase">Team Details</h2>
-                  <dl className="grid grid-cols-2 gap-x-6 gap-y-3 text-sm">
-                    <div><dt className="font-bold">Team Name</dt><dd>{result.teamName}</dd></div>
-                    <div><dt className="font-bold">Game Mode</dt><dd>{result.mode}</dd></div>
-                    <div><dt className="font-bold">Private Team Code</dt><dd className="font-mono">{result.teamCode}</dd></div>
-                    <div><dt className="font-bold">Registration ID</dt><dd className="font-mono">{result.registrationId}</dd></div>
-                    <div><dt className="font-bold">Captain</dt><dd>{result.leaderName}</dd></div>
-                    <div><dt className="font-bold">Captain Phone</dt><dd className="font-mono">{result.leaderPhone}</dd></div>
-                    <div className="col-span-2"><dt className="font-bold">Registered</dt><dd>{result.createdTime || '—'}</dd></div>
+                <section className="pdf-section">
+                  <h2 className="pdf-section-title">Team details</h2>
+                  <dl className="pdf-details-grid">
+                    <div><dt>Team name</dt><dd>{result.teamName}</dd></div>
+                    <div><dt>Game mode</dt><dd>{result.mode}</dd></div>
+                    <div><dt>Private team code</dt><dd className="pdf-monospace">{result.teamCode}</dd></div>
+                    <div><dt>Registration ID</dt><dd className="pdf-monospace">{result.registrationId}</dd></div>
+                    <div><dt>Team captain</dt><dd>{result.leaderName}</dd></div>
+                    <div><dt>Captain phone</dt><dd className="pdf-monospace">{result.leaderPhone}</dd></div>
+                    <div className="pdf-detail-wide"><dt>Registration date and time</dt><dd>{formatBangladeshDateTime(result.createdTime)}</dd></div>
                   </dl>
                 </section>
 
-                <section className="mt-5 border-t border-slate-300 pt-4">
-                  <h2 className="mb-3 text-lg font-bold uppercase">Registered Roster</h2>
-                  <table className="w-full border-collapse text-sm">
+                <section className="pdf-section">
+                  <h2 className="pdf-section-title">Registered players</h2>
+                  <table className="pdf-roster">
                     <thead>
-                      <tr className="border-b border-slate-400 text-left">
-                        <th className="py-2 pr-3">Slot</th>
-                        <th className="py-2 pr-3">Player Name</th>
-                        <th className="py-2">Free Fire UID</th>
+                      <tr>
+                        <th>Slot</th>
+                        <th>In-game name</th>
+                        <th>Free Fire UID</th>
                       </tr>
                     </thead>
                     <tbody>
                       {result.players.map((player, index) => (
-                        <tr key={`${player.uid}-${index}`} className="border-b border-slate-200">
-                          <td className="py-2 pr-3">{index + 1}</td>
-                          <td className="py-2 pr-3">{player.name}</td>
-                          <td className="py-2 font-mono">{player.uid}</td>
+                        <tr key={`${player.uid}-${index}`}>
+                          <td>{index + 1}</td>
+                          <td>{player.name}</td>
+                          <td className="pdf-monospace">{player.uid}</td>
                         </tr>
                       ))}
                       {(result.subName || result.subUid) && (
-                        <tr className="border-b border-slate-200">
-                          <td className="py-2 pr-3">Substitute</td>
-                          <td className="py-2 pr-3">{result.subName || '—'}</td>
-                          <td className="py-2 font-mono">{result.subUid || '—'}</td>
+                        <tr>
+                          <td>Substitute</td>
+                          <td>{result.subName || '—'}</td>
+                          <td className="pdf-monospace">{result.subUid || '—'}</td>
                         </tr>
                       )}
                     </tbody>
                   </table>
                 </section>
 
-                <section className="mt-5 border-t border-slate-300 pt-4">
-                  <h2 className="mb-3 text-lg font-bold uppercase">Payment Approval</h2>
-                  <dl className="grid grid-cols-2 gap-x-6 gap-y-3 text-sm">
-                    <div><dt className="font-bold">Status</dt><dd>APPROVED</dd></div>
-                    <div><dt className="font-bold">Payment ID</dt><dd className="font-mono">{result.payment.paymentId || '—'}</dd></div>
-                    <div><dt className="font-bold">Payment Method</dt><dd>{result.payment.method || '—'}</dd></div>
-                    <div><dt className="font-bold">Amount</dt><dd>{result.payment.amount} BDT</dd></div>
-                    <div><dt className="font-bold">Sender Phone</dt><dd className="font-mono">{result.payment.senderPhone || '—'}</dd></div>
-                    <div className="col-span-2"><dt className="font-bold">Transaction ID</dt><dd className="break-all font-mono">{result.payment.transactionId || '—'}</dd></div>
+                <section className="pdf-section">
+                  <h2 className="pdf-section-title">Payment details</h2>
+                  <dl className="pdf-payment-summary">
+                    <div><dt>Approval status</dt><dd>Approved</dd></div>
+                    <div>
+                      <dt>Payment claim</dt>
+                      <dd>
+                        {result.payment.method || '—'} • {result.payment.amount} BDT • TrxID:{' '}
+                        <span className="pdf-monospace">{result.payment.transactionId || '—'}</span>
+                      </dd>
+                    </div>
+                  </dl>
+                  <dl className="pdf-details-grid">
+                    <div><dt>Payment reference</dt><dd className="pdf-monospace">{result.payment.paymentId || '—'}</dd></div>
+                    <div><dt>Sender phone</dt><dd className="pdf-monospace">{result.payment.senderPhone || '—'}</dd></div>
                   </dl>
                 </section>
 
-                <section className="mt-5 border-t border-slate-300 pt-4">
-                  <h2 className="mb-3 text-lg font-bold uppercase">Room Information</h2>
+                <section className="pdf-section">
+                  <h2 className="pdf-section-title">Room information</h2>
                   {roomCreds ? (
-                    <dl className="grid grid-cols-2 gap-x-6 gap-y-3 text-sm">
-                      <div><dt className="font-bold">Room ID</dt><dd className="font-mono">{roomCreds.roomId}</dd></div>
-                      <div><dt className="font-bold">Password</dt><dd className="font-mono">{roomCreds.password}</dd></div>
+                    <dl className="pdf-details-grid">
+                      <div><dt>Room ID</dt><dd className="pdf-monospace">{roomCreds.roomId}</dd></div>
+                      <div><dt>Room password</dt><dd className="pdf-monospace">{roomCreds.password}</dd></div>
                     </dl>
                   ) : (
-                    <div className="text-sm">
-                      <p>Room credentials have not been released. Check Team Status again when the organizer announces the release.</p>
-                      {result.roomState.releaseTime && <p className="mt-1">Scheduled release: {result.roomState.releaseTime}</p>}
+                    <div className="pdf-room-note">
+                      <p>Room details are not available yet. Please check the player portal again at the scheduled release time.</p>
+                      {result.roomState.releaseTime && (
+                        <p className="pdf-release-time">
+                          <strong>Scheduled release:</strong> {formatBangladeshDateTime(result.roomState.releaseTime)}
+                        </p>
+                      )}
                     </div>
                   )}
                 </section>
 
-                <footer className="mt-6 border-t border-slate-300 pt-3 text-xs">
-                  Keep your private Team Code secure. This document contains the roster and registration details verified by the organizer.
+                <footer className="pdf-footer">
+                  Keep your private team code secure. This document contains personal registration information verified by the tournament organizer.
                 </footer>
               </div>,
               document.body
