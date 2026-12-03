@@ -172,6 +172,8 @@ function doPost(e) {
     switch (action) {
       case 'public.getConfig':
         return jsonResponse_(handlePublicGetConfig_());
+      case 'public.checkRegistration':
+        return jsonResponse_(handlePublicCheckRegistration_(payload, clientIp));
       case 'public.register':
         return jsonResponse_(handlePublicRegister_(payload, clientIp));
       case 'public.lookupStatus':
@@ -248,6 +250,45 @@ function handlePublicGetConfig_() {
   };
 }
 
+function handlePublicCheckRegistration_(payload, clientIp) {
+  checkRateLimit_('reg_check_' + clientIp, 20, 600);
+
+  const mode = String(payload.mode || '').trim().toUpperCase();
+  const leaderPhone = normalizeBdPhone_(payload.leaderPhone);
+  if (!['SOLO', 'DUO', 'SQUAD'].includes(mode)) {
+    return { ok: false, error: 'Select a valid tournament mode.' };
+  }
+  if (!leaderPhone) {
+    return { ok: false, error: 'Enter a valid Bangladesh captain phone number.' };
+  }
+
+  const cfg = getConfigMap_();
+  const enabledModes = (cfg.enabled_modes || '').split(',').map((item) => item.trim().toUpperCase());
+  if (!enabledModes.includes(mode)) {
+    return { ok: false, error: 'Selected tournament mode is not enabled.' };
+  }
+
+  const sheet = SpreadsheetApp.getActiveSpreadsheet().getSheetByName(SHEET_NAMES.REGISTRATIONS);
+  const rows = sheet.getDataRange().getValues();
+  return {
+    ok: true,
+    data: { alreadyRegistered: hasActiveRegistration_(rows, mode, leaderPhone) },
+  };
+}
+
+function hasActiveRegistration_(rows, mode, leaderPhone) {
+  for (let i = 1; i < rows.length; i++) {
+    if (
+      String(rows[i][2] || '').trim().toUpperCase() === mode &&
+      normalizeBdPhone_(rows[i][5]) === leaderPhone &&
+      String(rows[i][9] || '').trim().toUpperCase() !== 'REJECTED'
+    ) {
+      return true;
+    }
+  }
+  return false;
+}
+
 function handlePublicRegister_(payload, clientIp) {
   checkRateLimit_('reg_' + clientIp, 10, 600);
 
@@ -270,6 +311,8 @@ function handlePublicRegister_(payload, clientIp) {
     const players = Array.isArray(payload.players) ? payload.players : [];
     const subName = sanitizeText_(payload.subName || '', 40);
     const subUid = sanitizeUid_(payload.subUid || '');
+    const hasSubstitute = String(payload.subName == null ? '' : payload.subName).trim() !== '' ||
+      String(payload.subUid == null ? '' : payload.subUid).trim() !== '';
 
     if (!leaderName || !leaderPhone) {
       return { ok: false, error: 'Valid leader name and Bangladesh phone number are required.' };
@@ -298,14 +341,16 @@ function handlePublicRegister_(payload, clientIp) {
       cleanPlayers.push({ name: pName, uid: pUid });
     }
 
-    if (!subName || subName.length < 2 || !subUid) {
-      return { ok: false, error: 'Substitute name and a valid Free Fire UID are required for every registration.' };
-    }
-    if (!/^\d{8,12}$/.test(subUid)) {
-      return { ok: false, error: 'Substitute Free Fire UID must be 8-12 digits.' };
-    }
-    if (subUid && uidSet.has(subUid)) {
-      return { ok: false, error: 'Substitute UID cannot match a main roster UID.' };
+    if (hasSubstitute) {
+      if (subName.length < 2 || !subUid) {
+        return { ok: false, error: 'If adding a substitute, provide both a valid name and 8-12 digit Free Fire UID.' };
+      }
+      if (!/^\d{8,12}$/.test(subUid)) {
+        return { ok: false, error: 'Substitute Free Fire UID must be 8-12 digits.' };
+      }
+      if (uidSet.has(subUid)) {
+        return { ok: false, error: 'Substitute UID cannot match a main roster UID.' };
+      }
     }
 
     const method = String(payload.paymentMethod || '').toUpperCase();
@@ -335,14 +380,8 @@ function handlePublicRegister_(payload, clientIp) {
     const paySheet = ss.getSheetByName(SHEET_NAMES.PAYMENTS);
 
     const regRows = regSheet.getDataRange().getValues();
-    for (let i = 1; i < regRows.length; i++) {
-      if (
-        regRows[i][2] === mode &&
-        normalizeBdPhone_(regRows[i][5]) === leaderPhone &&
-        regRows[i][9] !== 'REJECTED'
-      ) {
-        return { ok: false, error: 'This phone number already has an active registration in ' + mode + '.' };
-      }
+    if (hasActiveRegistration_(regRows, mode, leaderPhone)) {
+      return { ok: false, error: 'This phone number already has an active registration in ' + mode + '.' };
     }
 
     const payRows = paySheet.getDataRange().getValues();
@@ -443,6 +482,7 @@ function handlePublicLookupStatus_(payload, clientIp) {
       payment: {
         paymentId: match.payment.paymentId,
         method: match.payment.method,
+        senderPhone: match.payment.senderPhone,
         transactionId: match.payment.transactionId,
         amount: match.payment.amount,
         status: match.payment.status,
@@ -852,12 +892,21 @@ function verifyTeamCredentials_(rawCode, rawPhone) {
 
   if (!matchedReg) return null;
 
-  let matchedPay = { status: 'PENDING', paymentId: '', method: '', transactionId: '', amount: 0, rejectionReason: '' };
+  let matchedPay = {
+    status: 'PENDING',
+    paymentId: '',
+    method: '',
+    senderPhone: '',
+    transactionId: '',
+    amount: 0,
+    rejectionReason: '',
+  };
   for (let j = 1; j < payRows.length; j++) {
     if (payRows[j][1] === matchedReg.registrationId) {
       matchedPay = {
         paymentId: payRows[j][0],
         method: payRows[j][2],
+        senderPhone: normalizeBdPhone_(payRows[j][3]) || String(payRows[j][3] ?? ''),
         transactionId: payRows[j][4],
         amount: payRows[j][5],
         status: payRows[j][6],

@@ -15,6 +15,7 @@ import {
   Activity,
 } from 'lucide-react';
 import { normalizeTournamentName, normalizeWalletNumber } from '@/lib/types';
+import { normalizeBdPhone } from '@/lib/validation';
 
 interface TeamRecord {
   registrationId: string;
@@ -72,7 +73,20 @@ export default function ManagerDashboardPage() {
       }
       const json = await res.json();
       if (json.ok && json.data) {
-        setData(json.data);
+        const overview: OverviewPayload = json.data;
+        setData({
+          ...overview,
+          teams: overview.teams.map((team) => ({
+            ...team,
+            leaderPhone: normalizeBdPhone(String(team.leaderPhone ?? '')) || team.leaderPhone,
+            payment: team.payment
+              ? {
+                  ...team.payment,
+                  senderPhone: normalizeBdPhone(String(team.payment.senderPhone ?? '')) || team.payment.senderPhone,
+                }
+              : null,
+          })),
+        });
         setCfgForm({
           ...(json.data.config || {}),
           tournament_name: normalizeTournamentName(json.data.config?.tournament_name),
@@ -649,8 +663,6 @@ export default function ManagerDashboardPage() {
                 { key: 'max_slots_squad', label: 'Max Squad Slots' },
                 { key: 'bkash_number', label: 'Official bKash Number' },
                 { key: 'nagad_number', label: 'Official Nagad Number' },
-                { key: 'hero_banner_url', label: 'Hero Banner URL (HTTPS or /images/...)' },
-                { key: 'event_logo_url', label: 'Event Logo URL (HTTPS or /images/...)' },
               ].map((field) => (
                 <div key={field.key}>
                   <label className="block text-xs font-bold uppercase text-slate-300 mb-1">{field.label}</label>

@@ -48,6 +48,7 @@ export interface PlayerEntry {
 }
 
 export interface StatusLookupResult {
+  teamCode: string;
   registrationId: string;
   mode: GameMode;
   teamName: string;
@@ -60,6 +61,7 @@ export interface StatusLookupResult {
   payment: {
     paymentId: string;
     method: PaymentMethod;
+    senderPhone: string;
     transactionId: string;
     amount: number;
     status: PaymentStatus;

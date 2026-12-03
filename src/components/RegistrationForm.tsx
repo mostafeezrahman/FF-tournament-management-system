@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from 'react';
 import Image from 'next/image';
-import { CheckCircle2, Copy, AlertTriangle, ArrowRight, ArrowLeft } from 'lucide-react';
+import { CheckCircle2, Copy, AlertTriangle, ArrowRight, ArrowLeft, Users, WalletCards, Clock3 } from 'lucide-react';
 import {
   GameMode,
   normalizeWalletNumber,
@@ -10,7 +10,7 @@ import {
   PlayerEntry,
   PublicTournamentConfig,
 } from '@/lib/types';
-import { validateRegistrationPayload, validateSubstitutePlayer } from '@/lib/validation';
+import { normalizeBdPhone, validateRegistrationPayload, validateSubstitutePlayer } from '@/lib/validation';
 
 interface RegistrationReceipt {
   registrationId: string;
@@ -20,9 +20,22 @@ interface RegistrationReceipt {
   teamName: string;
   amount: number;
   leaderPhone: string;
+  leaderName?: string;
+  players?: PlayerEntry[];
+  subName?: string;
+  subUid?: string;
+  paymentMethod?: PaymentMethod;
+  senderPhone?: string;
+  transactionId?: string;
 }
 
 const REGISTRATION_RECEIPT_STORAGE_KEY = 'bbc-registration-receipt';
+
+function isPlayerEntry(value: unknown): value is PlayerEntry {
+  if (!value || typeof value !== 'object') return false;
+  const player = value as Record<string, unknown>;
+  return typeof player.name === 'string' && typeof player.uid === 'string';
+}
 
 function isRegistrationReceipt(value: unknown): value is RegistrationReceipt {
   if (!value || typeof value !== 'object') return false;
@@ -35,7 +48,14 @@ function isRegistrationReceipt(value: unknown): value is RegistrationReceipt {
     ['SOLO', 'DUO', 'SQUAD'].includes(String(receipt.mode)) &&
     typeof receipt.teamName === 'string' &&
     typeof receipt.amount === 'number' &&
-    typeof receipt.leaderPhone === 'string'
+    typeof receipt.leaderPhone === 'string' &&
+    (receipt.leaderName === undefined || typeof receipt.leaderName === 'string') &&
+    (receipt.players === undefined || (Array.isArray(receipt.players) && receipt.players.every(isPlayerEntry))) &&
+    (receipt.subName === undefined || typeof receipt.subName === 'string') &&
+    (receipt.subUid === undefined || typeof receipt.subUid === 'string') &&
+    (receipt.paymentMethod === undefined || receipt.paymentMethod === 'BKASH' || receipt.paymentMethod === 'NAGAD') &&
+    (receipt.senderPhone === undefined || typeof receipt.senderPhone === 'string') &&
+    (receipt.transactionId === undefined || typeof receipt.transactionId === 'string')
   );
 }
 
@@ -60,6 +80,7 @@ export function RegistrationForm({ config }: { config: PublicTournamentConfig })
   const [error, setError] = useState<string | null>(null);
   const [receiptWarning, setReceiptWarning] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
+  const [checkingRegistration, setCheckingRegistration] = useState(false);
   const [copied, setCopied] = useState(false);
   const [receipt, setReceipt] = useState<RegistrationReceipt | null>(null);
   const [receiptRestored, setReceiptRestored] = useState(false);
@@ -99,6 +120,54 @@ export function RegistrationForm({ config }: { config: PublicTournamentConfig })
     });
   };
 
+  const handleReviewRoster = async () => {
+    setError(null);
+    if (subName.trim() || subUid.trim()) {
+      const substituteError = validateSubstitutePlayer(subName, subUid, activePlayers);
+      if (substituteError) {
+        setError(substituteError);
+        return;
+      }
+    }
+
+    const normalizedPhone = normalizeBdPhone(leaderPhone);
+    if (!normalizedPhone) {
+      setError('Enter a valid 11-digit Bangladesh captain phone number (01XXXXXXXXX).');
+      return;
+    }
+
+    setCheckingRegistration(true);
+    try {
+      const response = await fetch('/api/public/check-registration', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ mode, leaderPhone: normalizedPhone }),
+      });
+      const result = await response.json();
+      if (!response.ok || !result.ok) {
+        setError(result.error || 'Unable to verify this phone number. Please try again.');
+        return;
+      }
+      if (typeof result.data?.alreadyRegistered !== 'boolean') {
+        setError('Unable to verify whether this phone has an active registration.');
+        return;
+      }
+      if (result.data.alreadyRegistered) {
+        setError(
+          `This phone already has an active registration in ${mode}. Use the existing registration or contact the organizer if you think the record is incorrect.`
+        );
+        return;
+      }
+
+      setLeaderPhone(normalizedPhone);
+      setStep(2);
+    } catch {
+      setError('Network error while checking for an active registration.');
+    } finally {
+      setCheckingRegistration(false);
+    }
+  };
+
   const handleSubmit = async () => {
     setError(null);
     setReceiptWarning(null);
@@ -106,12 +175,12 @@ export function RegistrationForm({ config }: { config: PublicTournamentConfig })
       mode,
       teamName: mode === 'SOLO' ? activePlayers[0]?.name || '' : teamName,
       leaderName,
-      leaderPhone,
+      leaderPhone: normalizeBdPhone(leaderPhone) || leaderPhone,
       players: activePlayers,
       subName,
       subUid,
       paymentMethod,
-      senderPhone,
+      senderPhone: normalizeBdPhone(senderPhone) || senderPhone,
       transactionId,
       amount: expectedFee,
     };
@@ -140,7 +209,17 @@ export function RegistrationForm({ config }: { config: PublicTournamentConfig })
         const newReceipt: RegistrationReceipt = {
           ...json.data,
           teamCode: json.data.teamCode.trim(),
-          leaderPhone,
+          mode,
+          teamName: payload.teamName,
+          amount: expectedFee,
+          leaderPhone: payload.leaderPhone,
+          leaderName,
+          players: activePlayers,
+          subName: subName.trim(),
+          subUid: subUid.trim(),
+          paymentMethod,
+          senderPhone: payload.senderPhone,
+          transactionId,
         };
         setReceipt(newReceipt);
         try {
@@ -283,6 +362,10 @@ export function RegistrationForm({ config }: { config: PublicTournamentConfig })
                 maxLength={14}
                 value={leaderPhone}
                 onChange={(e) => setLeaderPhone(e.target.value)}
+                onBlur={(e) => {
+                  const normalizedPhone = normalizeBdPhone(e.target.value);
+                  if (normalizedPhone) setLeaderPhone(normalizedPhone);
+                }}
                 placeholder="01XXXXXXXXX"
                 className="w-full bg-arena-950 border border-slate-700 focus:border-volt-400 rounded px-3.5 py-2.5 text-sm text-white outline-none"
               />
@@ -320,17 +403,16 @@ export function RegistrationForm({ config }: { config: PublicTournamentConfig })
 
           <div className="space-y-2 pt-2 border-t border-slate-800">
             <div className="text-xs font-bold uppercase tracking-wider text-slate-400">
-              Substitute Player (Required for every mode)
+              Substitute Player (Optional)
             </div>
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
               <div>
                 <label htmlFor="subName" className="mb-1 block text-xs font-semibold text-slate-300">
-                  Substitute IGN *
+                  Substitute IGN
                 </label>
                 <input
                   id="subName"
                   type="text"
-                  required
                   maxLength={40}
                   value={subName}
                   onChange={(e) => setSubName(e.target.value)}
@@ -340,13 +422,12 @@ export function RegistrationForm({ config }: { config: PublicTournamentConfig })
               </div>
               <div>
                 <label htmlFor="subUid" className="mb-1 block text-xs font-semibold text-slate-300">
-                  Substitute UID *
+                  Substitute UID
                 </label>
                 <input
                   id="subUid"
                   type="text"
                   inputMode="numeric"
-                  required
                   maxLength={12}
                   value={subUid}
                   onChange={(e) => setSubUid(e.target.value)}
@@ -360,18 +441,11 @@ export function RegistrationForm({ config }: { config: PublicTournamentConfig })
           <div className="flex justify-end pt-2">
             <button
               type="button"
-              onClick={() => {
-                const substituteError = validateSubstitutePlayer(subName, subUid, activePlayers);
-                if (substituteError) {
-                  setError(substituteError);
-                  return;
-                }
-                setError(null);
-                setStep(2);
-              }}
-              className="inline-flex items-center gap-2 bg-volt-500 hover:bg-volt-400 text-white font-display font-bold uppercase tracking-wider px-6 py-2.5 rounded transition-colors"
+              disabled={checkingRegistration}
+              onClick={handleReviewRoster}
+              className="inline-flex items-center gap-2 bg-volt-500 hover:bg-volt-400 disabled:cursor-wait disabled:opacity-50 text-white font-display font-bold uppercase tracking-wider px-6 py-2.5 rounded transition-colors"
             >
-              Review Roster
+              {checkingRegistration ? 'Checking Registration...' : 'Review Roster'}
               <ArrowRight className="w-4 h-4" />
             </button>
           </div>
@@ -393,7 +467,9 @@ export function RegistrationForm({ config }: { config: PublicTournamentConfig })
             )}
             <div className="flex justify-between">
               <span className="text-zinc-400">Captain & Phone:</span>
-              <span className="font-semibold text-white">{leaderName} ({leaderPhone})</span>
+              <span className="font-semibold text-white">
+                {leaderName} ({normalizeBdPhone(leaderPhone) || leaderPhone})
+              </span>
             </div>
             <div className="border-t border-zinc-800 pt-2">
               <div className="text-xs uppercase text-zinc-400 mb-1.5">Players</div>
@@ -404,10 +480,12 @@ export function RegistrationForm({ config }: { config: PublicTournamentConfig })
                     <span className="font-mono text-xs text-zinc-400">UID: {p.uid || 'Missing'}</span>
                   </li>
                 ))}
-                <li className="flex justify-between text-zinc-300 pt-1 border-t border-zinc-800/70">
-                  <span>Substitute: {subName}</span>
-                  <span className="font-mono text-xs text-zinc-400">UID: {subUid}</span>
-                </li>
+                {(subName.trim() || subUid.trim()) && (
+                  <li className="flex justify-between text-zinc-300 pt-1 border-t border-zinc-800/70">
+                    <span>Substitute: {subName}</span>
+                    <span className="font-mono text-xs text-zinc-400">UID: {subUid}</span>
+                  </li>
+                )}
               </ul>
             </div>
           </div>
@@ -534,6 +612,10 @@ export function RegistrationForm({ config }: { config: PublicTournamentConfig })
                 maxLength={14}
                 value={senderPhone}
                 onChange={(e) => setSenderPhone(e.target.value)}
+                onBlur={(e) => {
+                  const normalizedPhone = normalizeBdPhone(e.target.value);
+                  if (normalizedPhone) setSenderPhone(normalizedPhone);
+                }}
                 placeholder="01XXXXXXXXX"
                 className="w-full bg-arena-950 border border-slate-700 focus:border-volt-400 rounded px-3.5 py-2.5 text-sm text-white outline-none"
               />
@@ -585,6 +667,7 @@ export function RegistrationForm({ config }: { config: PublicTournamentConfig })
           <div className="flex items-center gap-3 text-emerald-400">
             <CheckCircle2 className="w-7 h-7 shrink-0" />
             <div>
+              <p className="text-xs font-bold uppercase tracking-widest text-volt-400">{config.tournamentName}</p>
               <h3 className="font-display text-xl uppercase font-bold text-white">
                 Slot Reserved — Payment Pending Review
               </h3>
@@ -594,7 +677,7 @@ export function RegistrationForm({ config }: { config: PublicTournamentConfig })
 
           <div className="bg-arena-950 border-2 border-trophy-400/60 rounded-lg p-5 space-y-3">
             <div className="text-xs font-bold uppercase tracking-widest text-trophy-400">
-            Your Private Team Code
+              Your Private Team Code
             </div>
             <div className="flex items-center justify-between gap-3 bg-arena-900 border border-zinc-700 rounded px-4 py-3">
               <code className="font-mono text-xl sm:text-2xl font-bold text-white tracking-wider">
@@ -612,7 +695,96 @@ export function RegistrationForm({ config }: { config: PublicTournamentConfig })
             <p className="text-xs text-slate-300 leading-relaxed">
               This code is saved in this browser tab and will remain available after a refresh. It is also available to organizers in the Control Room. Copy it somewhere safe in case you switch devices or close this tab. You need this Team Code and your registered phone number ({receipt.leaderPhone}) to check approval status and unlock the Room ID & Password.
             </p>
+            <p className="text-xs text-amber-200">
+              The full team PDF will be available from Team Status after the organizer approves your payment.
+            </p>
           </div>
+
+          {receipt.players && (
+            <div className="grid gap-4 lg:grid-cols-2">
+              <section className="rounded-lg border border-slate-700 bg-arena-950 p-5 space-y-4">
+                <div className="flex items-center gap-3 border-b border-slate-800 pb-3">
+                  <Users className="h-5 w-5 shrink-0 text-volt-400" />
+                  <div>
+                    <h4 className="font-display font-bold uppercase tracking-wide text-white">Team Registration</h4>
+                    <p className="text-xs text-slate-400">{receipt.mode} • {receipt.registrationId}</p>
+                  </div>
+                </div>
+
+                <dl className="grid grid-cols-2 gap-3 text-sm">
+                  <div className="col-span-2">
+                    <dt className="text-xs uppercase tracking-wide text-slate-400">Team Name</dt>
+                    <dd className="mt-1 break-words font-semibold text-white">{receipt.teamName || '—'}</dd>
+                  </div>
+                  <div>
+                    <dt className="text-xs uppercase tracking-wide text-slate-400">Captain</dt>
+                    <dd className="mt-1 break-words text-slate-200">{receipt.leaderName || '—'}</dd>
+                  </div>
+                  <div>
+                    <dt className="text-xs uppercase tracking-wide text-slate-400">Captain Phone</dt>
+                    <dd className="mt-1 break-words font-mono text-slate-200">{receipt.leaderPhone}</dd>
+                  </div>
+                </dl>
+
+                <div className="border-t border-slate-800 pt-3">
+                  <h5 className="mb-2 text-xs font-bold uppercase tracking-wide text-slate-400">Starting Roster</h5>
+                  <ul className="space-y-2">
+                    {receipt.players.map((player, index) => (
+                      <li key={`${player.uid}-${index}`} className="flex min-w-0 items-center justify-between gap-3 rounded bg-arena-900 px-3 py-2 text-sm">
+                        <span className="min-w-0 break-words text-slate-100">{index + 1}. {player.name}</span>
+                        <span className="shrink-0 font-mono text-xs text-slate-400">UID {player.uid}</span>
+                      </li>
+                    ))}
+                    {(receipt.subName || receipt.subUid) && (
+                      <li className="flex min-w-0 items-center justify-between gap-3 rounded border border-dashed border-slate-700 px-3 py-2 text-sm">
+                        <span className="min-w-0 break-words text-slate-300">Substitute: {receipt.subName || '—'}</span>
+                        <span className="shrink-0 font-mono text-xs text-slate-400">UID {receipt.subUid || '—'}</span>
+                      </li>
+                    )}
+                  </ul>
+                </div>
+              </section>
+
+              <section className="rounded-lg border border-slate-700 bg-arena-950 p-5 space-y-4">
+                <div className="flex items-center justify-between gap-3 border-b border-slate-800 pb-3">
+                  <div className="flex items-center gap-3">
+                    <WalletCards className="h-5 w-5 shrink-0 text-trophy-400" />
+                    <div>
+                      <h4 className="font-display font-bold uppercase tracking-wide text-white">Payment Claim</h4>
+                      <p className="text-xs text-slate-400">Submitted for organizer verification</p>
+                    </div>
+                  </div>
+                  <span className="shrink-0 rounded border border-amber-400/30 bg-amber-400/10 px-2 py-1 text-[10px] font-bold uppercase tracking-wide text-amber-300">
+                    Pending
+                  </span>
+                </div>
+
+                <dl className="grid grid-cols-2 gap-3 text-sm">
+                  <div>
+                    <dt className="text-xs uppercase tracking-wide text-slate-400">Wallet</dt>
+                    <dd className="mt-1 font-semibold text-slate-100">{receipt.paymentMethod || '—'}</dd>
+                  </div>
+                  <div>
+                    <dt className="text-xs uppercase tracking-wide text-slate-400">Amount</dt>
+                    <dd className="mt-1 font-semibold text-slate-100">{receipt.amount} BDT</dd>
+                  </div>
+                  <div>
+                    <dt className="text-xs uppercase tracking-wide text-slate-400">Sender Phone</dt>
+                    <dd className="mt-1 break-words font-mono text-slate-200">{receipt.senderPhone || '—'}</dd>
+                  </div>
+                  <div>
+                    <dt className="text-xs uppercase tracking-wide text-slate-400">Transaction ID</dt>
+                    <dd className="mt-1 break-all font-mono text-slate-200">{receipt.transactionId || '—'}</dd>
+                  </div>
+                </dl>
+
+                <div className="flex items-start gap-2 border-t border-slate-800 pt-3 text-xs leading-relaxed text-slate-400">
+                  <Clock3 className="mt-0.5 h-4 w-4 shrink-0 text-amber-300" />
+                  <p>Your payment claim is not approved yet. Room credentials stay locked until an organizer approves payment and the release time arrives.</p>
+                </div>
+              </section>
+            </div>
+          )}
         </div>
       )}
     </div>

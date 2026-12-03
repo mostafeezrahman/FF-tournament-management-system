@@ -206,6 +206,7 @@ Three rules explain almost everything:
 - [x] Optional SQUAD substitute
 - [x] bKash and Nagad payment claims
 - [x] One-time Team Code receipt with copy-to-clipboard
+- [x] Approved-team PDF with private Team Code, roster, payment, and released room details
 - [x] Team status lookup using Team Code + captain phone
 - [x] Payment rejection reason shown to the player
 - [x] Time-locked room credentials for approved teams
@@ -1251,6 +1252,16 @@ Response shape:
 }
 ```
 
+#### `POST /api/public/check-registration`
+
+- **Auth:** none (rate-limited by IP)
+- **Calls:** `public.checkRegistration`
+- **Body:** `{ "mode": "SQUAD", "leaderPhone": "01712345678" }`
+- **200:** `{ ok: true, data: { alreadyRegistered: boolean } }`
+- **400:** invalid mode or phone, or upstream rejection
+
+The registration form runs this check before the payment step. The final registration endpoint repeats the check to prevent duplicates if another request registers the phone in the meantime.
+
 #### `POST /api/public/register`
 
 - **Auth:** none (rate-limited by IP)
@@ -1282,6 +1293,8 @@ Request body:
   "amount": 400
 }
 ```
+
+`subName` and `subUid` are optional. If providing a substitute, include both a valid name and an 8–12 digit UID.
 
 For SOLO, `teamName` is sent as the single player's IGN. For DUO/SQUAD it is the team name.
 

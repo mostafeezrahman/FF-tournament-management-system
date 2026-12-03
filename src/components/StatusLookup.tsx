@@ -1,8 +1,10 @@
 'use client';
 
 import { useState } from 'react';
-import { Search, Lock, Unlock, AlertCircle, KeyRound } from 'lucide-react';
+import { createPortal } from 'react-dom';
+import { Search, Lock, Unlock, AlertCircle, KeyRound, Download } from 'lucide-react';
 import { StatusLookupResult } from '@/lib/types';
+import { normalizeBdPhone } from '@/lib/validation';
 
 export function StatusLookup() {
   const [teamCode, setTeamCode] = useState('');
@@ -27,13 +29,13 @@ export function StatusLookup() {
       const res = await fetch('/api/public/status', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ teamCode, leaderPhone }),
+        body: JSON.stringify({ teamCode, leaderPhone: normalizeBdPhone(leaderPhone) || leaderPhone }),
       });
       const json = await res.json();
       if (!json.ok) {
         setError(json.error || 'Unable to verify registration.');
       } else {
-        setResult(json.data);
+        setResult({ ...json.data, teamCode: teamCode.trim().toUpperCase() });
       }
     } catch {
       setError('Network error while checking status.');
@@ -49,7 +51,7 @@ export function StatusLookup() {
       const res = await fetch('/api/public/room', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ teamCode, leaderPhone }),
+        body: JSON.stringify({ teamCode, leaderPhone: normalizeBdPhone(leaderPhone) || leaderPhone }),
       });
       const json = await res.json();
       if (!json.ok) {
@@ -91,6 +93,10 @@ export function StatusLookup() {
           required
           value={leaderPhone}
           onChange={(e) => setLeaderPhone(e.target.value)}
+          onBlur={(e) => {
+            const normalizedPhone = normalizeBdPhone(e.target.value);
+            if (normalizedPhone) setLeaderPhone(normalizedPhone);
+          }}
           placeholder="Registered Phone (01XXXXXXXXX)"
           aria-label="Registered Phone Number"
           className="bg-arena-950 border border-zinc-700 focus:border-volt-400 rounded px-3.5 py-2.5 text-sm text-white outline-none"
@@ -113,7 +119,21 @@ export function StatusLookup() {
       )}
 
       {result && (
-        <div className="bg-arena-950 border border-slate-800 rounded-lg p-5 space-y-5">
+        <div className="space-y-4">
+          {result.payment.status === 'APPROVED' && (
+            <div className="print-download-actions flex justify-end">
+              <button
+                type="button"
+                onClick={() => window.print()}
+                className="inline-flex items-center gap-2 rounded bg-volt-500 px-4 py-2.5 text-sm font-bold uppercase tracking-wide text-white transition-colors hover:bg-volt-400"
+              >
+                <Download className="h-4 w-4" />
+                Download Approved Team PDF
+              </button>
+            </div>
+          )}
+
+          <div className="bg-arena-950 border border-slate-800 rounded-lg p-5 space-y-5">
           <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-800 pb-4">
             <div>
               <div className="text-xs font-mono text-slate-400">{result.registrationId} • {result.mode}</div>
@@ -196,6 +216,92 @@ export function StatusLookup() {
               </div>
             )}
           </div>
+          </div>
+
+          {result.payment.status === 'APPROVED' && typeof document !== 'undefined' &&
+            createPortal(
+              <div className="team-details-print hidden">
+                <header className="border-b-2 border-slate-400 pb-4">
+                  <p className="text-sm font-bold uppercase tracking-widest">{result.roomState.tournamentName || 'Free Fire Tournament'}</p>
+                  <h1 className="mt-2 text-2xl font-bold uppercase">Approved Team Registration</h1>
+                  <p className="mt-1 text-sm">Organizer payment approval: APPROVED</p>
+                </header>
+
+                <section className="mt-5">
+                  <h2 className="mb-3 text-lg font-bold uppercase">Team Details</h2>
+                  <dl className="grid grid-cols-2 gap-x-6 gap-y-3 text-sm">
+                    <div><dt className="font-bold">Team Name</dt><dd>{result.teamName}</dd></div>
+                    <div><dt className="font-bold">Game Mode</dt><dd>{result.mode}</dd></div>
+                    <div><dt className="font-bold">Private Team Code</dt><dd className="font-mono">{result.teamCode}</dd></div>
+                    <div><dt className="font-bold">Registration ID</dt><dd className="font-mono">{result.registrationId}</dd></div>
+                    <div><dt className="font-bold">Captain</dt><dd>{result.leaderName}</dd></div>
+                    <div><dt className="font-bold">Captain Phone</dt><dd className="font-mono">{result.leaderPhone}</dd></div>
+                    <div className="col-span-2"><dt className="font-bold">Registered</dt><dd>{result.createdTime || '—'}</dd></div>
+                  </dl>
+                </section>
+
+                <section className="mt-5 border-t border-slate-300 pt-4">
+                  <h2 className="mb-3 text-lg font-bold uppercase">Registered Roster</h2>
+                  <table className="w-full border-collapse text-sm">
+                    <thead>
+                      <tr className="border-b border-slate-400 text-left">
+                        <th className="py-2 pr-3">Slot</th>
+                        <th className="py-2 pr-3">Player Name</th>
+                        <th className="py-2">Free Fire UID</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {result.players.map((player, index) => (
+                        <tr key={`${player.uid}-${index}`} className="border-b border-slate-200">
+                          <td className="py-2 pr-3">{index + 1}</td>
+                          <td className="py-2 pr-3">{player.name}</td>
+                          <td className="py-2 font-mono">{player.uid}</td>
+                        </tr>
+                      ))}
+                      {(result.subName || result.subUid) && (
+                        <tr className="border-b border-slate-200">
+                          <td className="py-2 pr-3">Substitute</td>
+                          <td className="py-2 pr-3">{result.subName || '—'}</td>
+                          <td className="py-2 font-mono">{result.subUid || '—'}</td>
+                        </tr>
+                      )}
+                    </tbody>
+                  </table>
+                </section>
+
+                <section className="mt-5 border-t border-slate-300 pt-4">
+                  <h2 className="mb-3 text-lg font-bold uppercase">Payment Approval</h2>
+                  <dl className="grid grid-cols-2 gap-x-6 gap-y-3 text-sm">
+                    <div><dt className="font-bold">Status</dt><dd>APPROVED</dd></div>
+                    <div><dt className="font-bold">Payment ID</dt><dd className="font-mono">{result.payment.paymentId || '—'}</dd></div>
+                    <div><dt className="font-bold">Payment Method</dt><dd>{result.payment.method || '—'}</dd></div>
+                    <div><dt className="font-bold">Amount</dt><dd>{result.payment.amount} BDT</dd></div>
+                    <div><dt className="font-bold">Sender Phone</dt><dd className="font-mono">{result.payment.senderPhone || '—'}</dd></div>
+                    <div className="col-span-2"><dt className="font-bold">Transaction ID</dt><dd className="break-all font-mono">{result.payment.transactionId || '—'}</dd></div>
+                  </dl>
+                </section>
+
+                <section className="mt-5 border-t border-slate-300 pt-4">
+                  <h2 className="mb-3 text-lg font-bold uppercase">Room Information</h2>
+                  {roomCreds ? (
+                    <dl className="grid grid-cols-2 gap-x-6 gap-y-3 text-sm">
+                      <div><dt className="font-bold">Room ID</dt><dd className="font-mono">{roomCreds.roomId}</dd></div>
+                      <div><dt className="font-bold">Password</dt><dd className="font-mono">{roomCreds.password}</dd></div>
+                    </dl>
+                  ) : (
+                    <div className="text-sm">
+                      <p>Room credentials have not been released. Check Team Status again when the organizer announces the release.</p>
+                      {result.roomState.releaseTime && <p className="mt-1">Scheduled release: {result.roomState.releaseTime}</p>}
+                    </div>
+                  )}
+                </section>
+
+                <footer className="mt-6 border-t border-slate-300 pt-3 text-xs">
+                  Keep your private Team Code secure. This document contains the roster and registration details verified by the organizer.
+                </footer>
+              </div>,
+              document.body
+            )}
         </div>
       )}
     </div>

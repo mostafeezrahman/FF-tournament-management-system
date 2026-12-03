@@ -4,6 +4,7 @@ export function normalizeBdPhone(raw: string): string | null {
   const digits = raw.replace(/[^\d]/g, '');
   if (/^01[3-9]\d{8}$/.test(digits)) return digits;
   if (/^8801[3-9]\d{8}$/.test(digits)) return '0' + digits.slice(3);
+  if (/^1[3-9]\d{8}$/.test(digits)) return '0' + digits;
   return null;
 }
 
@@ -33,8 +34,8 @@ export interface RegistrationSubmission {
   leaderName: string;
   leaderPhone: string;
   players: PlayerEntry[];
-  subName: string;
-  subUid: string;
+  subName?: string;
+  subUid?: string;
   paymentMethod: PaymentMethod;
   senderPhone: string;
   transactionId: string;
@@ -91,8 +92,12 @@ export function validateRegistrationPayload(data: RegistrationSubmission): strin
     seenUids.add(p.uid.trim());
   }
 
-  const substituteError = validateSubstitutePlayer(data.subName || '', data.subUid || '', data.players);
-  if (substituteError) return substituteError;
+  const subName = data.subName || '';
+  const subUid = data.subUid || '';
+  if (subName.trim() || subUid.trim()) {
+    const substituteError = validateSubstitutePlayer(subName, subUid, data.players);
+    if (substituteError) return substituteError;
+  }
 
   if (data.paymentMethod !== 'BKASH' && data.paymentMethod !== 'NAGAD') {
     return 'Select bKash or Nagad as the payment method.';

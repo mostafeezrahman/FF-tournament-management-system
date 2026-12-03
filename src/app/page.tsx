@@ -1,11 +1,12 @@
 import Link from 'next/link';
 import Image from 'next/image';
-import { Megaphone, Shield, CreditCard, PhoneCall, Wrench } from 'lucide-react';
+import { Shield, CreditCard, PhoneCall, Wrench } from 'lucide-react';
 import { callAppsScript, isBackendConfigured } from '@/lib/appsScript';
 import { PublicTournamentConfig } from '@/lib/types';
 import { normalizeTournamentName } from '@/lib/types';
 import { Navbar } from '@/components/Navbar';
 import { HeroBanner } from '@/components/HeroBanner';
+import { AnnouncementBanner } from '@/components/AnnouncementBanner';
 
 export const dynamic = 'force-dynamic';
 
@@ -66,12 +67,7 @@ export default async function HomePage() {
         <HeroBanner config={cfg} />
 
         {cfg.announcement && (
-          <section aria-label="Tournament Announcement" className="bg-volt-500/10 border-b border-volt-400/25">
-            <div className="max-w-6xl mx-auto px-4 py-3.5 flex items-start sm:items-center gap-3">
-              <Megaphone className="w-5 h-5 text-volt-400 shrink-0 mt-0.5 sm:mt-0" />
-              <p className="text-sm text-slate-100 font-medium">{cfg.announcement}</p>
-            </div>
-          </section>
+          <AnnouncementBanner announcement={cfg.announcement} />
         )}
 
         <section className="max-w-6xl mx-auto px-4 py-12 space-y-6">
