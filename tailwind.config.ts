@@ -29,6 +29,7 @@ const config: Config = {
       fontFamily: {
         display: ['var(--font-space-grotesk)', 'sans-serif'],
         booyah: ['var(--font-booyah)', 'var(--font-space-grotesk)', 'sans-serif'],
+        cascadia: ['var(--font-cascadia-code)', 'monospace'],
         sans: ['var(--font-space-grotesk)', 'sans-serif'],
         mono: ['var(--font-space-mono)', 'monospace'],
       },

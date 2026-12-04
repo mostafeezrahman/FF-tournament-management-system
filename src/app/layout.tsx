@@ -12,6 +12,14 @@ const moonscape = localFont({
   display: 'swap',
 });
 
+const cascadiaCode = localFont({
+  src: '../../public/fonts/Cascadia Code/CascadiaCodeNF-Bold.ttf',
+  weight: '700',
+  style: 'normal',
+  variable: '--font-cascadia-code',
+  display: 'swap',
+});
+
 const spaceGrotesk = localFont({
   src: '../../public/fonts/Space_Grotesk/SpaceGrotesk-SemiBold.ttf',
   weight: '600',
@@ -62,7 +70,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
     <html
       lang="en"
       data-scroll-behavior="smooth"
-      className={`${moonscape.variable} ${spaceGrotesk.variable} ${spaceMono.variable}`}
+      className={`${moonscape.variable} ${cascadiaCode.variable} ${spaceGrotesk.variable} ${spaceMono.variable}`}
     >
       <body className="font-sans antialiased bg-arena-950 text-zinc-100 min-h-screen flex flex-col">
         <ScrollEnhancements />

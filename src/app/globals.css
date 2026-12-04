@@ -135,7 +135,10 @@ body {
 }
 
 .announcement-viewport {
-  overflow: hidden;
+  overflow-x: auto;
+  overflow-y: hidden;
+  overscroll-behavior-x: contain;
+  cursor: ew-resize;
 }
 
 .announcement-viewport:focus-visible {
@@ -143,31 +146,16 @@ body {
   outline-offset: -2px;
 }
 
-.announcement-marquee-track,
-.announcement-marquee {
+.announcement-track,
+.announcement-item {
   display: flex;
   width: max-content;
 }
 
-.announcement-marquee-item {
+.announcement-item {
   display: flex;
   flex: 0 0 auto;
-  padding-right: 3rem;
-}
-
-.announcement-marquee {
-  animation: announcement-marquee var(--announcement-duration, 20s) linear infinite;
-}
-
-.announcement-marquee:hover,
-.announcement-viewport:focus-within .announcement-marquee {
-  animation-play-state: paused;
-}
-
-@keyframes announcement-marquee {
-  to {
-    transform: translateX(-50%);
-  }
+  padding-right: 2rem;
 }
 
 .hero-victory-text {
@@ -189,14 +177,6 @@ body {
     animation-iteration-count: 1 !important;
     transition-duration: 0.01ms !important;
     scroll-behavior: auto !important;
-  }
-
-  .announcement-viewport {
-    overflow-x: auto;
-  }
-
-  .announcement-marquee {
-    animation: none !important;
   }
 }
 
