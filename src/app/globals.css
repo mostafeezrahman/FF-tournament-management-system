@@ -135,10 +135,8 @@ body {
 }
 
 .announcement-viewport {
-  overflow-x: auto;
-  overflow-y: hidden;
+  overflow: hidden;
   overscroll-behavior-x: contain;
-  cursor: ew-resize;
 }
 
 .announcement-viewport:focus-visible {
@@ -152,10 +150,42 @@ body {
   width: max-content;
 }
 
+.announcement-track {
+  animation: announcement-scroll 24s linear infinite;
+  will-change: transform;
+}
+
+.announcement-viewport:hover .announcement-track,
+.announcement-viewport:focus-within .announcement-track {
+  animation-play-state: paused;
+}
+
 .announcement-item {
   display: flex;
   flex: 0 0 auto;
   padding-right: 2rem;
+}
+
+@keyframes announcement-scroll {
+  to {
+    transform: translateX(-50%);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .announcement-viewport {
+    overflow-x: auto;
+    cursor: ew-resize;
+  }
+
+  .announcement-track {
+    animation: none;
+    will-change: auto;
+  }
+
+  .announcement-item[aria-hidden='true'] {
+    display: none;
+  }
 }
 
 .hero-victory-text {
