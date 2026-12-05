@@ -1,12 +1,13 @@
 import Link from 'next/link';
-import Image from 'next/image';
-import { Shield, CreditCard, PhoneCall, Wrench } from 'lucide-react';
+import { Wrench } from 'lucide-react';
 import { callAppsScript, isBackendConfigured } from '@/lib/appsScript';
 import { PublicTournamentConfig } from '@/lib/types';
 import { normalizeTournamentName } from '@/lib/types';
 import { Navbar } from '@/components/Navbar';
 import { HeroBanner } from '@/components/HeroBanner';
 import { AnnouncementBanner } from '@/components/AnnouncementBanner';
+import { TournamentRulesPayment, TournamentSupport } from '@/components/TournamentRulesPayment';
+import { SiteFooter } from '@/components/SiteFooter';
 
 export const dynamic = 'force-dynamic';
 
@@ -66,6 +67,8 @@ export default async function HomePage() {
       <main className="flex-1">
         <HeroBanner config={cfg} />
 
+        <TournamentRulesPayment config={cfg} />
+
         {cfg.announcement && (
           <AnnouncementBanner announcement={cfg.announcement} />
         )}
@@ -90,10 +93,10 @@ export default async function HomePage() {
               return (
                 <div
                   key={mode}
-                  className={`clip-corner border p-6 flex flex-col justify-between ${
+                  className={`glass-surface p-6 flex flex-col justify-between ${
                     enabled
-                      ? 'bg-arena-900 border-red-500/30'
-                      : 'bg-arena-900/40 border-zinc-800/70 opacity-60'
+                      ? 'hover:border-volt-400/60'
+                      : 'opacity-60'
                   }`}
                 >
                   <div className="space-y-3">
@@ -132,67 +135,10 @@ export default async function HomePage() {
           </div>
         </section>
 
-        <section className="max-w-6xl mx-auto px-4 pb-16 grid lg:grid-cols-2 gap-6">
-          <div className="clip-corner bg-arena-900 border border-red-950/60 p-6 space-y-4">
-            <div className="flex items-center gap-2 text-volt-400">
-              <Shield className="w-5 h-5" />
-              <h2 className="font-display text-2xl uppercase font-bold text-white">Tournament Rules</h2>
-            </div>
-            <div className="text-sm text-zinc-300 whitespace-pre-line leading-relaxed">
-              {cfg.rulesText || 'Standard fair-play community rules apply.'}
-            </div>
-          </div>
-
-          <div className="clip-corner bg-arena-900 border border-red-950/60 p-6 space-y-4">
-            <div className="flex items-center gap-2 text-trophy-400">
-              <CreditCard className="w-5 h-5" />
-              <h2 className="font-display text-2xl uppercase font-bold text-white">Payment & Support</h2>
-            </div>
-            <p className="text-sm text-zinc-300 whitespace-pre-line">{cfg.paymentInstructions}</p>
-            <div className="grid grid-cols-2 gap-3">
-              <div className="flex h-20 items-center justify-center overflow-hidden rounded border border-pink-500/30 bg-white">
-                <Image
-                  src="/images/payment_methods/bkash2848.jpg"
-                  alt="bKash"
-                  width={240}
-                  height={160}
-                  unoptimized
-                  loading="eager"
-                  className="h-[80px] w-[135px] object-contain"
-                />
-              </div>
-              <div className="flex h-20 items-center justify-center overflow-hidden rounded border border-orange-500/30 bg-white">
-                <Image
-                  src="/images/payment_methods/Nagad-Horizontal-Logo.wine.svg"
-                  alt="Nagad"
-                  width={240}
-                  height={120}
-                  unoptimized
-                  loading="eager"
-                  className="h-[70px] w-[145px] max-w-none object-contain"
-                />
-              </div>
-            </div>
-            {cfg.contactInfo && (
-              <div className="flex items-start gap-2 pt-2 text-xs text-zinc-400 border-t border-zinc-800">
-                <PhoneCall className="w-4 h-4 text-volt-400 shrink-0 mt-0.5" />
-                <span>{cfg.contactInfo}</span>
-              </div>
-            )}
-          </div>
-        </section>
+        <TournamentSupport config={cfg} />
       </main>
 
-      <footer className="border-t border-red-950/60 bg-arena-950 py-8">
-        <div className="max-w-6xl mx-auto px-4 flex flex-col sm:flex-row items-center justify-between gap-4 text-xs text-zinc-500">
-          <p>
-            {cfg.tournamentName} — Independent community event. Not affiliated with or endorsed by Garena.
-          </p>
-          <Link href="/manager/login" className="text-zinc-400 hover:text-volt-400 transition-colors">
-            Organizer Login
-          </Link>
-        </div>
-      </footer>
+      <SiteFooter config={cfg} />
     </div>
   );
 }
