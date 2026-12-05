@@ -4,6 +4,7 @@ import Image from 'next/image';
 import { ExternalLink } from 'lucide-react';
 import { useState } from 'react';
 import type { PublicTournamentConfig } from '@/lib/types';
+import { normalizeBdPhone } from '@/lib/validation';
 import styles from './TournamentRulesPayment.module.css';
 
 type Props = {
@@ -61,9 +62,16 @@ function makeWhatsAppUrl(phone: string): string {
 export function getSupportLinks(value: string): SupportLink[] {
   const urlMatches = [...value.matchAll(/https?:\/\/[^\s<>"']+/gi)];
   const links: SupportLink[] = [];
+  let previousMatchEnd = 0;
 
   for (const match of urlMatches) {
     const href = match[0].replace(/[),.;\]}]+$/, '');
+    const matchIndex = match.index ?? 0;
+    const lineStart = value.lastIndexOf('\n', matchIndex) + 1;
+    const segmentStart = Math.max(lineStart, previousMatchEnd);
+    const segment = value.slice(segmentStart, matchIndex).trim();
+    previousMatchEnd = matchIndex + match[0].length;
+
     let parsed: URL;
     try {
       parsed = new URL(href);
@@ -73,17 +81,15 @@ export function getSupportLinks(value: string): SupportLink[] {
 
     if (parsed.protocol !== 'https:' && parsed.protocol !== 'http:') continue;
 
-    const lineStart = value.lastIndexOf('\n', match.index!) + 1;
-    const lineEnd = value.indexOf('\n', match.index!);
-    const line = value.slice(lineStart, lineEnd < 0 ? value.length : lineEnd);
-    const labelContext = line.slice(0, Math.max(0, match.index! - lineStart)).replace(/[:|,-]+\s*$/, '').trim();
+    const labelContext = segment.replace(/[:|,-]+\s*$/, '').trim();
     const host = parsed.hostname.replace(/^www\./, '');
-    const kind: SupportKind = /whats?app|wa\.me/i.test(`${line} ${host}`)
+    const context = `${segment} ${host}`;
+    const kind: SupportKind = /whats?app|wa\.me/i.test(context)
       ? 'whatsapp'
-      : /facebook|fb\.com/i.test(`${line} ${host}`)
+      : /facebook|fb\.com|m\.me/i.test(context)
         ? 'facebook'
         : 'generic';
-    const phone = findPhone(`${line} ${parsed.pathname} ${parsed.search}`);
+    const phone = findPhone(`${segment} ${parsed.pathname} ${parsed.search}`);
 
     links.push({
       id: href,
@@ -96,7 +102,7 @@ export function getSupportLinks(value: string): SupportLink[] {
       href,
       subline:
         kind === 'whatsapp'
-          ? phone || host
+          ? normalizeBdPhone(phone || '') || phone || host
           : kind === 'facebook'
             ? 'Join the community'
             : host,
@@ -111,7 +117,7 @@ export function getSupportLinks(value: string): SupportLink[] {
         id: 'whatsapp-phone',
         label: 'WhatsApp',
         href: makeWhatsAppUrl(phone),
-        subline: phone,
+        subline: normalizeBdPhone(phone) || phone,
         kind: 'whatsapp',
       });
     }

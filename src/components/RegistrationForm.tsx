@@ -1,16 +1,10 @@
 'use client';
 
-import { useEffect, useState } from 'react';
-import Image from 'next/image';
+import { useEffect, useRef, useState } from 'react';
 import { CheckCircle2, Copy, AlertTriangle, ArrowRight, ArrowLeft, Users, WalletCards, Clock3 } from 'lucide-react';
-import {
-  GameMode,
-  normalizeWalletNumber,
-  PaymentMethod,
-  PlayerEntry,
-  PublicTournamentConfig,
-} from '@/lib/types';
+import { GameMode, PaymentMethod, PlayerEntry, PublicTournamentConfig } from '@/lib/types';
 import { normalizeBdPhone, validateRegistrationPayload, validateSubstitutePlayer } from '@/lib/validation';
+import { PaymentStep } from './PaymentStep';
 
 interface RegistrationReceipt {
   registrationId: string;
@@ -84,10 +78,16 @@ export function RegistrationForm({ config }: { config: PublicTournamentConfig })
   const [copied, setCopied] = useState(false);
   const [receipt, setReceipt] = useState<RegistrationReceipt | null>(null);
   const [receiptRestored, setReceiptRestored] = useState(false);
+  const panelRef = useRef<HTMLDivElement>(null);
 
   const requiredCount = mode === 'SOLO' ? 1 : mode === 'DUO' ? 2 : 4;
   const activePlayers = players.slice(0, requiredCount);
   const expectedFee = config.fees[mode] || 0;
+  const displayTeam =
+    mode === 'SOLO'
+      ? activePlayers[0]?.name.trim() || leaderName.trim() || 'Your team'
+      : teamName.trim() || leaderName.trim() || 'Your team';
+  const isPaymentStep = step === 3;
 
   useEffect(() => {
     try {
@@ -229,6 +229,13 @@ export function RegistrationForm({ config }: { config: PublicTournamentConfig })
           setReceiptWarning('Registration succeeded, but this browser could not save your receipt. Copy your Team Code before leaving or refreshing.');
         }
         setStep(4);
+        window.setTimeout(() => {
+          const reduceMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+          panelRef.current?.scrollIntoView({
+            behavior: reduceMotion ? 'auto' : 'smooth',
+            block: 'start',
+          });
+        }, 60);
       }
     } catch {
       setError('Network error while submitting registration.');
@@ -253,36 +260,42 @@ export function RegistrationForm({ config }: { config: PublicTournamentConfig })
   }
 
   return (
-    <div className="bg-arena-900 border border-red-500/25 rounded-lg p-5 sm:p-8 space-y-6">
-      <div className="flex items-center justify-between border-b border-zinc-800 pb-4">
-        <div>
-          <span className="text-xs font-mono font-bold uppercase tracking-widest text-volt-400">
-            STEP {step} OF 4
-          </span>
-          <h2 className="font-display text-2xl sm:text-3xl uppercase font-bold text-white">
-            {step === 1 && 'Select Mode & Roster'}
-            {step === 2 && 'Review Team Details'}
-            {step === 3 && 'Submit Payment Claim'}
-            {step === 4 && 'Registration Submitted'}
-          </h2>
-        </div>
-        <div className="text-right">
-          <div className="text-xs uppercase text-zinc-400">Entry Fee</div>
-          <div className="font-display text-xl font-bold text-trophy-400">{expectedFee} BDT</div>
-        </div>
-      </div>
+    <div
+      ref={panelRef}
+      className={isPaymentStep ? 'w-full' : 'bg-arena-900 border border-red-500/25 rounded-lg p-5 sm:p-8 space-y-6'}
+    >
+      {!isPaymentStep && (
+        <>
+          <div className="flex items-center justify-between border-b border-zinc-800 pb-4">
+            <div>
+              <span className="text-xs font-mono font-bold uppercase tracking-widest text-volt-400">
+                STEP {step} OF 4
+              </span>
+              <h2 className="font-display text-2xl sm:text-3xl uppercase font-bold text-white">
+                {step === 1 && 'Select Mode & Roster'}
+                {step === 2 && 'Review Team Details'}
+                {step === 4 && 'Registration Submitted'}
+              </h2>
+            </div>
+            <div className="text-right">
+              <div className="text-xs uppercase text-zinc-400">Entry Fee</div>
+              <div className="font-display text-xl font-bold text-trophy-400">{expectedFee} BDT</div>
+            </div>
+          </div>
 
-      {error && (
-        <div role="alert" className="flex items-start gap-2.5 bg-rose-950/70 border border-rose-500/40 text-rose-200 px-4 py-3 rounded text-sm">
-          <AlertTriangle className="w-5 h-5 text-rose-400 shrink-0 mt-0.5" />
-          <span>{error}</span>
-        </div>
-      )}
+          {error && (
+            <div role="alert" className="flex items-start gap-2.5 bg-rose-950/70 border border-rose-500/40 text-rose-200 px-4 py-3 rounded text-sm">
+              <AlertTriangle className="w-5 h-5 text-rose-400 shrink-0 mt-0.5" />
+              <span>{error}</span>
+            </div>
+          )}
 
-      {receiptWarning && (
-        <div role="status" className="bg-amber-950/60 border border-amber-500/40 text-amber-100 px-4 py-3 rounded text-sm">
-          {receiptWarning}
-        </div>
+          {receiptWarning && (
+            <div role="status" className="bg-amber-950/60 border border-amber-500/40 text-amber-100 px-4 py-3 rounded text-sm">
+              {receiptWarning}
+            </div>
+          )}
+        </>
       )}
 
       {step === 1 && (
@@ -515,151 +528,24 @@ export function RegistrationForm({ config }: { config: PublicTournamentConfig })
       )}
 
       {step === 3 && (
-        <div className="space-y-5">
-          <div className="bg-arena-950 border border-trophy-400/30 rounded p-4 space-y-2.5 text-sm">
-            <div className="font-display uppercase tracking-wider text-trophy-400 font-bold">
-              Payment Instructions — Send Exactly {expectedFee} BDT
-            </div>
-            <p className="text-slate-300 whitespace-pre-line">{config.paymentInstructions}</p>
-            <div className="grid sm:grid-cols-2 gap-2.5 pt-2">
-              <div className="flex items-center justify-between gap-3 bg-arena-900 border border-slate-800 rounded px-3 py-2">
-                <div className="min-w-0">
-                  <span className="text-xs uppercase text-slate-400 font-bold block">Official payment number</span>
-                  <span className="mt-1 block font-mono text-lg font-bold tracking-wider text-white">
-                    {normalizeWalletNumber(config.bkashNumber) || 'Not configured'}
-                  </span>
-                </div>
-                <span className="flex h-10 w-[72px] shrink-0 items-center justify-center overflow-hidden rounded bg-white">
-                  <Image
-                    src="/images/payment_methods/bkash2848.jpg"
-                    alt="bKash"
-                    width={135}
-                    height={90}
-                    unoptimized
-                    loading="eager"
-                    className="h-full w-full object-contain"
-                  />
-                </span>
-              </div>
-              <div className="flex items-center justify-between gap-3 bg-arena-900 border border-slate-800 rounded px-3 py-2">
-                <div className="min-w-0">
-                  <span className="text-xs uppercase text-slate-400 font-bold block">Official payment number</span>
-                  <span className="mt-1 block font-mono text-lg font-bold tracking-wider text-white">
-                    {normalizeWalletNumber(config.nagadNumber) || 'Not configured'}
-                  </span>
-                </div>
-                <span className="flex h-10 w-[72px] shrink-0 items-center justify-center overflow-hidden rounded bg-white">
-                  <Image
-                    src="/images/payment_methods/Nagad-Horizontal-Logo.wine.svg"
-                    alt="Nagad"
-                    width={145}
-                    height={70}
-                    unoptimized
-                    loading="eager"
-                    className="h-full w-full object-contain"
-                  />
-                </span>
-              </div>
-            </div>
-          </div>
-
-          <div>
-            <label className="block text-xs font-bold uppercase tracking-wider text-slate-300 mb-2">
-              Payment Wallet Used *
-            </label>
-            <div className="grid grid-cols-2 gap-3">
-              {(['BKASH', 'NAGAD'] as PaymentMethod[]).map((m) => (
-                <button
-                  key={m}
-                  type="button"
-                  onClick={() => setPaymentMethod(m)}
-                  aria-label={`Pay with ${m === 'BKASH' ? 'bKash' : 'Nagad'}`}
-                  aria-pressed={paymentMethod === m}
-                  className={`flex items-center justify-center py-2.5 px-4 rounded border ${
-                    paymentMethod === m
-                      ? 'bg-volt-500/15 border-volt-400 text-white'
-                      : 'bg-arena-950 border-slate-800 text-slate-400'
-                  }`}
-                >
-                  <span className="flex h-9 w-[76px] items-center justify-center overflow-hidden rounded bg-white">
-                    <Image
-                      src={
-                        m === 'BKASH'
-                          ? '/images/payment_methods/bkash2848.jpg'
-                          : '/images/payment_methods/Nagad-Horizontal-Logo.wine.svg'
-                      }
-                      alt=""
-                      width={145}
-                      height={90}
-                      unoptimized
-                      loading="eager"
-                      className="h-full w-full object-contain"
-                    />
-                  </span>
-                </button>
-              ))}
-            </div>
-          </div>
-
-          <div className="grid sm:grid-cols-2 gap-4">
-            <div>
-              <label htmlFor="senderPhone" className="block text-xs font-bold uppercase tracking-wider text-slate-300 mb-1.5">
-                Sender Mobile Number *
-              </label>
-              <input
-                id="senderPhone"
-                type="tel"
-                maxLength={14}
-                value={senderPhone}
-                onChange={(e) => setSenderPhone(e.target.value)}
-                onBlur={(e) => {
-                  const normalizedPhone = normalizeBdPhone(e.target.value);
-                  if (normalizedPhone) setSenderPhone(normalizedPhone);
-                }}
-                placeholder="01XXXXXXXXX"
-                className="w-full bg-arena-950 border border-slate-700 focus:border-volt-400 rounded px-3.5 py-2.5 text-sm text-white outline-none"
-              />
-            </div>
-
-            <div>
-              <label htmlFor="trxId" className="block text-xs font-bold uppercase tracking-wider text-slate-300 mb-1.5">
-                Transaction ID (TrxID) *
-              </label>
-              <input
-                id="trxId"
-                type="text"
-                maxLength={20}
-                value={transactionId}
-                onChange={(e) => setTransactionId(e.target.value.toUpperCase())}
-                placeholder="e.g., BHG78K9L2P"
-                className="w-full bg-arena-950 border border-slate-700 focus:border-volt-400 rounded px-3.5 py-2.5 text-sm text-white font-mono uppercase outline-none"
-              />
-            </div>
-          </div>
-
-          <p className="text-xs text-slate-400">
-            Note: All payments are manually verified by organizers against official wallet statements before approval.
-          </p>
-
-          <div className="flex items-center justify-between pt-2">
-            <button
-              type="button"
-              onClick={() => setStep(2)}
-              className="inline-flex items-center gap-1.5 text-sm font-semibold text-slate-300 hover:text-white px-4 py-2"
-            >
-              <ArrowLeft className="w-4 h-4" />
-              Back
-            </button>
-            <button
-              type="button"
-              disabled={submitting}
-              onClick={handleSubmit}
-              className="inline-flex items-center gap-2 bg-volt-500 hover:bg-volt-400 disabled:opacity-50 text-white font-display font-bold uppercase tracking-wider px-6 py-3 rounded transition-colors"
-            >
-              {submitting ? 'Submitting Claim...' : 'Submit Registration & Claim'}
-            </button>
-          </div>
-        </div>
+        <PaymentStep
+          config={config}
+          mode={mode}
+          teamName={displayTeam}
+          leaderName={leaderName}
+          expectedFee={expectedFee}
+          paymentMethod={paymentMethod}
+          senderPhone={senderPhone}
+          transactionId={transactionId}
+          error={error}
+          submitting={submitting}
+          onPaymentMethodChange={setPaymentMethod}
+          onSenderPhoneChange={setSenderPhone}
+          onTransactionIdChange={setTransactionId}
+          onClearError={() => setError(null)}
+          onBack={() => setStep(2)}
+          onSubmit={handleSubmit}
+        />
       )}
 
       {step === 4 && receipt && (

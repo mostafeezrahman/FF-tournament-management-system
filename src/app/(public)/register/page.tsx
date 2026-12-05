@@ -1,7 +1,7 @@
 import Link from 'next/link';
 import { ArrowLeft } from 'lucide-react';
-import { callAppsScript, isBackendConfigured } from '@/lib/appsScript';
-import { PublicTournamentConfig } from '@/lib/types';
+import { isBackendConfigured } from '@/lib/appsScript';
+import { getPublicConfigResponse } from '@/lib/publicConfig';
 import { normalizeTournamentName } from '@/lib/types';
 import { Navbar } from '@/components/Navbar';
 import { RegistrationForm } from '@/components/RegistrationForm';
@@ -11,7 +11,7 @@ export const dynamic = 'force-dynamic';
 
 export default async function RegisterPage() {
   const configured = isBackendConfigured();
-  const res = configured ? await callAppsScript<PublicTournamentConfig>('public.getConfig') : null;
+  const res = configured ? await getPublicConfigResponse() : null;
 
   return (
     <>

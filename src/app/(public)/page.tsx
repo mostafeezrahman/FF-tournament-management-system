@@ -1,13 +1,12 @@
 import Link from 'next/link';
 import { Wrench } from 'lucide-react';
-import { callAppsScript, isBackendConfigured } from '@/lib/appsScript';
-import { PublicTournamentConfig } from '@/lib/types';
+import { isBackendConfigured } from '@/lib/appsScript';
+import { getPublicConfigResponse } from '@/lib/publicConfig';
 import { normalizeTournamentName } from '@/lib/types';
 import { Navbar } from '@/components/Navbar';
 import { HeroBanner } from '@/components/HeroBanner';
 import { AnnouncementBanner } from '@/components/AnnouncementBanner';
 import { TournamentRulesPayment, TournamentSupport } from '@/components/TournamentRulesPayment';
-import { SiteFooter } from '@/components/SiteFooter';
 
 export const dynamic = 'force-dynamic';
 
@@ -39,7 +38,7 @@ export default async function HomePage() {
     );
   }
 
-  const res = await callAppsScript<PublicTournamentConfig>('public.getConfig');
+  const res = await getPublicConfigResponse();
 
   if (!res.ok || !res.data) {
     return (
@@ -137,8 +136,6 @@ export default async function HomePage() {
 
         <TournamentSupport config={cfg} />
       </main>
-
-      <SiteFooter config={cfg} />
     </div>
   );
 }
