@@ -1,7 +1,7 @@
 'use client';
 
 import { useEffect, useRef, useState } from 'react';
-import { CheckCircle2, Copy, AlertTriangle, ArrowRight, ArrowLeft, Users, WalletCards, Clock3 } from 'lucide-react';
+import { CheckCircle2, Copy, FileDown, AlertTriangle, ArrowRight, ArrowLeft, Users, WalletCards, Clock3 } from 'lucide-react';
 import { GameMode, PaymentMethod, PlayerEntry, PublicTournamentConfig } from '@/lib/types';
 import { normalizeBdPhone, validateRegistrationPayload, validateSubstitutePlayer } from '@/lib/validation';
 import { PaymentStep } from './PaymentStep';
@@ -249,6 +249,30 @@ export function RegistrationForm({ config }: { config: PublicTournamentConfig })
     await navigator.clipboard.writeText(receipt.teamCode);
     setCopied(true);
     setTimeout(() => setCopied(false), 2500);
+  };
+
+  const downloadReceipt = () => {
+    if (!receipt) return;
+    const receiptText = [
+      `Tournament: ${config.tournamentName}`,
+      `Team/Player: ${receipt.teamName}`,
+      `Mode: ${receipt.mode}`,
+      `Registration ID: ${receipt.registrationId}`,
+      `Private Team Code: ${receipt.teamCode}`,
+      `Captain's Registered Phone: ${receipt.leaderPhone}`,
+      `Entry Fee: ${receipt.amount} BDT`,
+      'Payment Status: Pending review',
+      '',
+      'To check your status, enter your team code and captain’s registered phone number on the Register & Status page.',
+      'Keep your team code private. Do not share it with others.',
+    ].join('\n');
+    const blob = new Blob(['\uFEFF', receiptText], { type: 'text/plain;charset=utf-8' });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = `${receipt.teamCode.toLowerCase()}-receipt.txt`;
+    link.click();
+    window.setTimeout(() => URL.revokeObjectURL(url), 60_000);
   };
 
   if (!receiptRestored) {
@@ -578,6 +602,14 @@ export function RegistrationForm({ config }: { config: PublicTournamentConfig })
                 {copied ? 'Copied!' : 'Copy'}
               </button>
             </div>
+            <button
+              type="button"
+              onClick={downloadReceipt}
+              className="inline-flex min-h-11 w-full items-center justify-center gap-2 rounded border border-slate-600 px-4 py-2.5 text-xs font-bold uppercase tracking-wide text-slate-100 transition-colors hover:border-volt-400 hover:text-white sm:w-auto"
+            >
+              <FileDown className="h-4 w-4" />
+              Download Receipt
+            </button>
             <p className="text-xs text-slate-300 leading-relaxed">
               This code is saved in this browser tab and will remain available after a refresh. It is also available to organizers in the Control Room. Copy it somewhere safe in case you switch devices or close this tab. You need this Team Code and your registered phone number ({receipt.leaderPhone}) to check approval status and unlock the Room ID & Password.
             </p>

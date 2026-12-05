@@ -220,7 +220,7 @@ function handlePublicGetConfig_() {
       tournamentName: cfg.tournament_name || 'Baliadangi BOOYAH Cup R1',
       organizerName: cfg.organizer_name || '',
       description: cfg.description || '',
-      registrationStatus: 'OPEN',
+      registrationStatus: String(cfg.registration_status || 'OPEN').trim().toUpperCase() === 'CLOSED' ? 'CLOSED' : 'OPEN',
       tournamentStartIso: cfg.tournament_start_iso || '',
       enabledModes: (cfg.enabled_modes || '')
         .split(',')
@@ -263,6 +263,9 @@ function handlePublicCheckRegistration_(payload, clientIp) {
   }
 
   const cfg = getConfigMap_();
+  if (String(cfg.registration_status || 'OPEN').trim().toUpperCase() !== 'OPEN') {
+    return { ok: false, error: 'Registration is currently closed.' };
+  }
   const enabledModes = (cfg.enabled_modes || '').split(',').map((item) => item.trim().toUpperCase());
   if (!enabledModes.includes(mode)) {
     return { ok: false, error: 'Selected tournament mode is not enabled.' };
@@ -299,6 +302,9 @@ function handlePublicRegister_(payload, clientIp) {
 
   try {
     const cfg = getConfigMap_();
+    if (String(cfg.registration_status || 'OPEN').trim().toUpperCase() !== 'OPEN') {
+      return { ok: false, error: 'Registration is currently closed.' };
+    }
     const mode = String(payload.mode || '').toUpperCase();
     const enabledModes = (cfg.enabled_modes || '').split(',').map((m) => m.trim().toUpperCase());
     if (!enabledModes.includes(mode)) {
@@ -752,6 +758,14 @@ function handleManagerUpdateConfig_(sessionToken, payload) {
   const rows = sheet.getDataRange().getValues();
   const now = new Date().toISOString();
   const updates = payload.updates || {};
+
+  if (Object.prototype.hasOwnProperty.call(updates, 'registration_status')) {
+    const status = String(updates.registration_status || '').trim().toUpperCase();
+    if (!['OPEN', 'CLOSED'].includes(status)) {
+      throw userError_('Registration status must be OPEN or CLOSED.');
+    }
+    updates.registration_status = status;
+  }
 
   const rowMap = {};
   for (let i = 1; i < rows.length; i++) {

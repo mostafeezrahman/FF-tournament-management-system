@@ -5,9 +5,10 @@ import { useEffect, useState } from 'react';
 interface CountdownTimerProps {
   targetIso: string;
   variant?: 'default' | 'crimson';
+  paused?: boolean;
 }
 
-export function CountdownTimer({ targetIso, variant = 'default' }: CountdownTimerProps) {
+export function CountdownTimer({ targetIso, variant = 'default', paused = false }: CountdownTimerProps) {
   const [timeLeft, setTimeLeft] = useState<{
     days: number;
     hours: number;
@@ -17,6 +18,8 @@ export function CountdownTimer({ targetIso, variant = 'default' }: CountdownTime
   } | null>(null);
 
   useEffect(() => {
+    if (paused) return;
+
     const targetMs = Date.parse(targetIso);
     if (isNaN(targetMs)) {
       const invalidUpdate = setTimeout(() => setTimeLeft(null), 0);
@@ -44,13 +47,13 @@ export function CountdownTimer({ targetIso, variant = 'default' }: CountdownTime
       clearTimeout(initialUpdate);
       clearInterval(timer);
     };
-  }, [targetIso]);
+  }, [targetIso, paused]);
 
-  if (isNaN(Date.parse(targetIso))) {
+  if (!paused && isNaN(Date.parse(targetIso))) {
     return <p className="text-sm text-slate-400">Match schedule TBA</p>;
   }
 
-  if (timeLeft?.expired) {
+  if (!paused && timeLeft?.expired) {
     return (
       <div className="inline-flex items-center gap-2 px-3 py-1.5 rounded bg-trophy-500/15 border border-trophy-400/40 text-trophy-400 font-display uppercase tracking-widest text-sm">
         <span className="h-2 w-2 rounded-full bg-trophy-400 animate-pulse" />
@@ -60,10 +63,10 @@ export function CountdownTimer({ targetIso, variant = 'default' }: CountdownTime
   }
 
   const units = [
-    { label: 'DAYS', value: timeLeft?.days },
-    { label: 'HRS', value: timeLeft?.hours },
-    { label: 'MIN', value: timeLeft?.minutes },
-    { label: 'SEC', value: timeLeft?.seconds },
+    { label: 'DAYS', value: paused ? 0 : timeLeft?.days },
+    { label: 'HRS', value: paused ? 0 : timeLeft?.hours },
+    { label: 'MIN', value: paused ? 0 : timeLeft?.minutes },
+    { label: 'SEC', value: paused ? 0 : timeLeft?.seconds },
   ];
 
   return (

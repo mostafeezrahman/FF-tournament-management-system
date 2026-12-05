@@ -35,8 +35,14 @@ export default async function RegisterPage() {
         </div>
 
         {!configured || !res?.ok || !res.data ? (
-          <div className="bg-arena-900 border border-zinc-800 rounded-lg p-6 text-sm text-zinc-300">
-            Registration backend is currently unavailable or in setup mode.
+          <div role="status" className="space-y-2 rounded-lg border border-amber-700/50 bg-arena-900 p-6 text-left text-sm leading-relaxed text-zinc-300">
+            <h2 className="font-display text-xl font-bold uppercase text-white">Registration Temporarily Unavailable</h2>
+            <p>Tournament details could not be loaded, so new registrations are paused. If you have already registered, use the team code and registered phone number below to check your payment status or room details.</p>
+          </div>
+        ) : res.data.registrationStatus !== 'OPEN' ? (
+          <div role="status" className="space-y-2 rounded-lg border border-zinc-700 bg-arena-900 p-6 text-left text-sm leading-relaxed text-zinc-300">
+            <h2 className="font-display text-xl font-bold uppercase text-white">Registration Closed</h2>
+            <p>This tournament is no longer accepting new teams. If you have already registered, use the team code and registered phone number below to check your status.</p>
           </div>
         ) : (
           <RegistrationForm config={res.data} />

@@ -1,5 +1,5 @@
 export type GameMode = 'SOLO' | 'DUO' | 'SQUAD';
-export type RegistrationState = 'OPEN';
+export type RegistrationState = 'OPEN' | 'CLOSED';
 export type PaymentMethod = 'BKASH' | 'NAGAD';
 export type PaymentStatus = 'PENDING' | 'APPROVED' | 'REJECTED';
 

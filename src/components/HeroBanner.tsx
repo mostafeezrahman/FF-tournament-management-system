@@ -25,7 +25,9 @@ export function HeroBanner({ config }: { config: PublicTournamentConfig }) {
       ? enabledFees.map((f) => `${f.mode.slice(0, 2)} ${f.fee}`).join(' • ')
       : 'Check modes below';
 
-  const statusDot = { label: 'OPEN', cls: 'bg-[#e11d38]/25 text-[#ff4d63] border-[#ff3b4e]/50' };
+  const statusDot = config.registrationStatus === 'OPEN'
+    ? { label: 'OPEN', cls: 'bg-[#e11d38]/25 text-[#ff4d63] border-[#ff3b4e]/50' }
+    : { label: 'CLOSED', cls: 'bg-zinc-700/50 text-zinc-300 border-zinc-500/50' };
 
   return (
     <HeroInteraction className="relative w-full overflow-hidden bg-[#050507] border-b border-red-900/40">
@@ -77,7 +79,7 @@ export function HeroBanner({ config }: { config: PublicTournamentConfig }) {
               <Clock className="w-3 h-3 text-[#ff3b4e]" />
               Match Countdown
             </div>
-            <CountdownTimer targetIso={config.tournamentStartIso} variant="crimson" />
+            <CountdownTimer targetIso={config.tournamentStartIso} variant="crimson" paused={config.registrationStatus !== 'OPEN'} />
           </div>
 
           <div className="pt-0.5 flex flex-col gap-1.5">
@@ -142,7 +144,7 @@ export function HeroBanner({ config }: { config: PublicTournamentConfig }) {
               <Clock className="w-3 h-3 text-[#ff3b4e]" />
               Match Countdown
             </div>
-            <CountdownTimer targetIso={config.tournamentStartIso} variant="crimson" />
+            <CountdownTimer targetIso={config.tournamentStartIso} variant="crimson" paused={config.registrationStatus !== 'OPEN'} />
           </div>
 
           <Link
