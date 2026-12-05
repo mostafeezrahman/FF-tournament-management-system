@@ -254,7 +254,6 @@ export function TournamentRulesPayment({ config }: Props) {
 
 export function TournamentSupport({ config }: Props) {
   const supportLinks = getSupportLinks(config.contactInfo);
-  const [supportMessage, setSupportMessage] = useState('');
   const logoDescription = config.organizerName ? `${config.organizerName} logo` : '';
 
   return (
@@ -294,33 +293,23 @@ export function TournamentSupport({ config }: Props) {
                   rel="noopener noreferrer"
                   aria-label={link.label}
                   title={link.label}
-                  onClick={() => setSupportMessage(`Opening ${link.label}.`)}
                 >
                   {content}
                 </a>
               ) : (
-                <button
-                  type="button"
-                  className={`${styles.supportLink} clip-corner`}
+                <span
+                  className={`${styles.supportLink} ${styles.supportLinkDisabled} clip-corner`}
                   key={link.id}
                   aria-label={`${link.label} is not configured`}
+                  aria-disabled="true"
                   title={`${link.label} is not configured`}
-                  onClick={() =>
-                    setSupportMessage(`${link.label} is not configured. Configure it in the Organizer Control Room.`)
-                  }
                 >
                   {content}
-                </button>
+                </span>
               );
             })}
           </div>
         ) : null}
-        {supportMessage && (
-          <p className={styles.supportNotice} role="status">
-            {supportMessage}{' '}
-            <a href="/manager/login">Organizer Control Room</a>
-          </p>
-        )}
 
         <p className={styles.supportStatus} role="status" aria-live="polite">
           <span className={styles.onlineDot} aria-hidden="true" />
