@@ -220,6 +220,8 @@ Three rules explain almost everything:
 - [x] Optional Bengali announcement, tournament rules, and payment instructions
 - [x] Closed/setup registration states stop new registrations; the hero countdown displays zero while registration is not open
 - [x] Team status lookup remains available when event configuration cannot be loaded
+- [x] News & Updates page with category filters, a featured post, ticker, and scheduled/expiring posts
+- [x] Authenticated manager posting, editing, pinning, hiding, and deletion without a page reload
 
 ### Organizer experience
 
@@ -850,6 +852,9 @@ These are the exact keys accepted by `manager.updateConfig`. Any other key is ig
 | `contact_info` | Discord/WhatsApp placeholder | Text | Support contact panel |
 | `announcement` | Welcome message | Text | Announcement banner; hidden when empty |
 | `announcement_bn` | empty | Text | Bengali announcement; used when Bengali is selected and non-empty |
+| `news_posts` | `[]` | JSON array | News feed; public configuration filters unpublished, hidden, and expired posts |
+| `news_ticker_text` | empty | Text, max 280 characters | Custom scrolling message on `/news`; edit from Control Room → News & Updates |
+| `news_ticker_text_bn` | empty | Text, max 280 characters | Bangla ticker message; shown when Bangla is selected |
 | `hero_banner_url` | empty | `https://...` or `/images/...` | Hero background image |
 | `event_logo_url` | empty | `https://...` or `/images/...` | Navbar logo |
 
@@ -884,16 +889,31 @@ Three possible states:
 1. **Backend not configured** — if `APPS_SCRIPT_URL` or `APPS_SCRIPT_INTERNAL_SECRET` is missing, the page shows “Event Information Coming Soon” with an Organizer Control Room link. No upstream call is attempted.
 2. **Backend error** — if the config call fails, the page shows “Tournament Feed Temporarily Unavailable” plus a safe error message. The actual cause is logged on the server and can be diagnosed with `npm run check:backend`.
 3. **Normal** — renders:
-   - `Navbar` with tournament name and optional logo
+   - `Navbar` with tournament name and optional logo; the three primary links show as icon-and-text links on larger screens and an accessible dropdown on phones
    - `HeroBanner` with status badge, organizer, name, description, primary CTA, prize pool, remaining slots, Dhaka-formatted kickoff time, and a live countdown only while registration is open
    - Icon-only English/Bengali switcher; preference is saved in the `bbc-language` cookie
-   - Announcement banner using `announcement` or `announcement_bn` according to the selected language
+   - Announcement banner using English text in EN mode and `announcement_bn` in BN mode, with English fallback if no Bengali text is saved
    - Three mode cards with fee, description, registered/max, slots left, and a Register button when eligible
    - Rules panel
    - Payment and support panel with bKash/Nagad numbers
    - Footer with the “not affiliated with Garena” disclaimer and organizer login link
 
 The homepage never writes data.
+
+`rules_text_bn` is shown in the rules panel while BN is selected. `payment_instructions_bn` is shown in the registration payment step while BN is selected. The matching English fields remain visible in EN mode; if a Bengali field is empty, its English value is used as a fallback. These three bilingual content fields are edited and saved from the manager's Live Tournament Configuration form.
+
+### `/news` — News & Updates
+
+- The feed reads `news_posts` from the existing `CONFIG` sheet and sorts pinned posts first, followed by newest posts.
+- The scrolling strip uses `news_ticker_text` or `news_ticker_text_bn` for the selected language; if the selected language's field is empty, it falls back to the English message, then post headlines, then the empty-feed message. Managers edit both from the News & Updates tab in the Control Room.
+- Enter Bangla title and description alongside each post's English text. The News page displays the matching version for the selected language and falls back to English when the Bangla field is empty.
+- Scheduled, hidden, and expired posts are omitted from public results; authenticated managers create and manage posts from the News & Updates tab inside the Control Room. The public `/news` page never shows management controls.
+- Post changes are validated in the Apps Script backend. The link preview endpoint requires a signed manager session and rejects private network addresses.
+- Posts are stored as JSON in the existing configuration sheet, so no new sheet or database service is required. The backend supports up to 100 posts and limits the JSON value to 45,000 characters.
+- To use another database later, replace the `news_posts` read/write in `apps-script/Code.gs` with a repository for that database, retaining the post fields and manager-session checks. Keep the public response limited to visible posts.
+- Paste a Facebook page/post URL to fetch its title and Open Graph preview image. The feed stores only that image URL with the post; managers do not upload or select image files.
+- Public News cards request images through the site image relay using the saved post ID. If the saved preview URL is empty or expired, the relay asks Apps Script to load that published post from `news_posts`, re-fetch its Facebook Open Graph image with `UrlFetchApp`, and return the image bytes. This fallback requires deploying the updated `apps-script/Code.gs`; Apps Script must be authorized to make external requests. It does not require storing image files in the Sheet.
+- Facebook may block metadata previews for some private or restricted pages. When no preview can be read, the post still gets a fallback headline and can be published without a cover image.
 
 ### `/register` — Registration and status lookup
 
@@ -1102,7 +1122,7 @@ Manager dashboard → Event Settings & Announcements
         │
 POST /api/manager/config → manager.updateConfig
         │
-Only the 24 allowed keys are written
+Only the 25 allowed keys are written
 Image URLs must be HTTPS or /images/...
 Each changed key gets updated_time and updated_by
 Audit log appended
@@ -1971,7 +1991,7 @@ A Next.js 16 tournament website for a Free Fire community event, backed by a Goo
 - **Approve:** manager dashboard → `POST /api/manager/decision` → `manager.decidePayment` → update payment and registration → log.
 - **Status:** `POST /api/public/status` → `public.lookupStatus` → match hash + phone → return payment and room state.
 - **Room:** `POST /api/public/room` → `public.getRoom` → require approved + released + populated → return credentials.
-- **Config:** manager dashboard → `POST /api/manager/config` → `manager.updateConfig` → write 24 allowed keys → log.
+- **Config:** manager dashboard → `POST /api/manager/config` → `manager.updateConfig` → write 25 allowed keys → log.
 
 ### Invariants and rules
 
@@ -2122,6 +2142,7 @@ rules_text_bn
 contact_info
 announcement
 announcement_bn
+news_posts
 hero_banner_url
 event_logo_url
 ```

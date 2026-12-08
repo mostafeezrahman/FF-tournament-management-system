@@ -26,8 +26,9 @@ type PointerPosition = {
 
 const navigation = [
   { id: '01', label: 'Home', href: '/', step: 0 },
-  { id: '02', label: 'Register & Status', href: '/register', step: 1 },
-  { id: '03', label: 'Organizer Login', href: '/manager/login', step: 2 },
+  { id: '02', label: 'News & Updates', href: '/news', step: 1 },
+  { id: '03', label: 'Register & Status', href: '/register', step: 2 },
+  { id: '04', label: 'Organizer Login', href: '/manager/login', step: 3 },
 ] as const;
 
 function getFeeLabel(config: PublicTournamentConfig): string | undefined {

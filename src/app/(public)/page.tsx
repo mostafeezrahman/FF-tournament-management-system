@@ -61,6 +61,7 @@ export default async function HomePage() {
 
   const cfg = res.data;
   cfg.tournamentName = normalizeTournamentName(cfg.tournamentName);
+  const announcement = (locale === 'bn' ? cfg.announcementBn : cfg.announcement) || '';
 
   return (
     <div className="relative flex-1 flex flex-col">
@@ -71,8 +72,11 @@ export default async function HomePage() {
 
         <TournamentRulesPayment config={cfg} locale={locale} />
 
-        {cfg.announcement && (
-          <AnnouncementBanner announcement={locale === 'bn' ? cfg.announcementBn || cfg.announcement : cfg.announcement} locale={locale} />
+        {announcement && (
+          <AnnouncementBanner
+            announcement={announcement}
+            locale={locale}
+          />
         )}
 
         <section className="max-w-6xl mx-auto px-4 py-12 space-y-6">

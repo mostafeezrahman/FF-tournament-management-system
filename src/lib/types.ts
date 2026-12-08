@@ -2,6 +2,24 @@ export type GameMode = 'SOLO' | 'DUO' | 'SQUAD';
 export type RegistrationState = 'OPEN' | 'CLOSED' | 'SETUP';
 export type PaymentMethod = 'BKASH' | 'NAGAD';
 export type PaymentStatus = 'PENDING' | 'APPROVED' | 'REJECTED';
+export type NewsCategory = 'Announcement' | 'Result' | 'Live';
+
+export interface NewsPost {
+  id: string;
+  title: string;
+  titleBn?: string;
+  description: string;
+  descriptionBn?: string;
+  url: string;
+  image: string;
+  category: NewsCategory;
+  pinned: boolean;
+  isNew: boolean;
+  hidden?: boolean;
+  publishAt: string;
+  expireAt: string;
+  createdAt: string;
+}
 
 export function normalizeTournamentName(name?: string): string {
   const normalized = String(name || '').trim();
@@ -43,6 +61,9 @@ export interface PublicTournamentConfig {
   paymentInstructionsBn?: string;
   heroBannerUrl: string;
   eventLogoUrl: string;
+  newsPosts?: NewsPost[];
+  newsTickerText?: string;
+  newsTickerTextBn?: string;
 }
 
 export interface PlayerEntry {

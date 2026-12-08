@@ -121,7 +121,7 @@ export function PaymentStep({
   const trxReady = isValidTrxId(transactionId);
   const supportLinks = getSupportLinks(config.contactInfo);
   const paymentInstructions =
-    (locale === 'bn' ? config.paymentInstructionsBn || config.paymentInstructions : config.paymentInstructions || '').trim() ||
+    (locale === 'bn' ? config.paymentInstructionsBn || '' : config.paymentInstructions || '').trim() ||
     t('Send exactly ৳{fee} BDT using bKash or Nagad Send Money. Do not use Payment or Merchant options. Keep the TrxID from the confirmation message and submit it below.', { fee: feeLabel });
 
   const markCopied = (key: string) => {

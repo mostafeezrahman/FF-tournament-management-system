@@ -172,6 +172,10 @@ function doPost(e) {
     switch (action) {
       case 'public.getConfig':
         return jsonResponse_(handlePublicGetConfig_());
+      case 'public.getNewsImage':
+        return jsonResponse_(handlePublicGetNewsImage_(payload, clientIp));
+      case 'public.getNewsPreviewImage':
+        return jsonResponse_(handlePublicGetNewsPreviewImage_(payload, clientIp));
       case 'public.checkRegistration':
         return jsonResponse_(handlePublicCheckRegistration_(payload, clientIp));
       case 'public.register':
@@ -251,6 +255,9 @@ function handlePublicGetConfig_() {
       contactInfo: cfg.contact_info || '',
       announcement: cfg.announcement || '',
       announcementBn: cfg.announcement_bn || '',
+      newsTickerText: cfg.news_ticker_text || '',
+      newsTickerTextBn: cfg.news_ticker_text_bn || '',
+      newsPosts: getVisibleNewsPosts_(cfg.news_posts),
       heroBannerUrl: cfg.hero_banner_url || '',
       eventLogoUrl: cfg.event_logo_url || '',
     },
@@ -759,6 +766,9 @@ function handleManagerUpdateConfig_(sessionToken, payload) {
     'contact_info',
     'announcement',
     'announcement_bn',
+    'news_posts',
+    'news_ticker_text',
+    'news_ticker_text_bn',
     'hero_banner_url',
     'event_logo_url',
   ];
@@ -786,6 +796,13 @@ function handleManagerUpdateConfig_(sessionToken, payload) {
   allowedKeys.forEach((key) => {
     if (Object.prototype.hasOwnProperty.call(updates, key)) {
       let val = String(updates[key] ?? '').trim();
+      if (key === 'news_posts') {
+        val = JSON.stringify(normalizeNewsPosts_(val));
+        if (val.length > 45000) throw userError_('News feed is too large. Reduce the number of posts or shorten links.');
+      }
+      if ((key === 'news_ticker_text' || key === 'news_ticker_text_bn') && val.length > 280) {
+        throw userError_('Ticker message must be 280 characters or fewer.');
+      }
     const isWalletNumber = key === 'bkash_number' || key === 'nagad_number';
     if (isWalletNumber) val = normalizeWalletNumber_(val);
       if ((key === 'hero_banner_url' || key === 'event_logo_url') && val !== '') {
@@ -971,6 +988,178 @@ function getConfigMap_() {
   map.bkash_number = normalizeWalletNumber_(map.bkash_number || '');
   map.nagad_number = normalizeWalletNumber_(map.nagad_number || '');
   return map;
+}
+
+function normalizeNewsPosts_(raw) {
+  let posts;
+  try { posts = JSON.parse(String(raw || '[]')); } catch (e) { throw userError_('News posts must be valid JSON.'); }
+  if (!Array.isArray(posts) || posts.length > 100) throw userError_('News feed supports up to 100 posts.');
+  const categories = ['Announcement', 'Result', 'Live'];
+  return posts.map((post) => {
+    if (!post || typeof post !== 'object') throw userError_('Each news post must be an object.');
+    const url = String(post.url || '').trim();
+    if (url.length > 2048) throw userError_('Post URLs cannot exceed 2048 characters.');
+    if (!/^https?:\/\//i.test(url)) throw userError_('Post URLs must start with http:// or https://.');
+    if (!/^https?:\/\/[a-z0-9.-]+(?::\d+)?(?:[/?#]|$)/i.test(url)) throw userError_('Enter a valid HTTP or HTTPS post URL.');
+    const title = sanitizeText_(post.title, 120);
+    if (!title) throw userError_('Every post needs a headline.');
+    const image = String(post.image || '').trim();
+    if (image.length > 2048) throw userError_('Automatically detected preview image URL cannot exceed 2048 characters.');
+    if (image && !/^https:\/\//i.test(image) && !/^\/images\/[a-z0-9_./-]+$/i.test(image)) throw userError_('Preview image URL must use HTTPS or a local /images/ path.');
+    ['publishAt', 'expireAt'].forEach((key) => { if (post[key] && !Number.isFinite(Date.parse(post[key]))) throw userError_('Post dates must be valid date/time values.'); });
+    const createdAt = String(post.createdAt || '');
+    return {
+      id: sanitizeText_(post.id, 64) || Utilities.getUuid(),
+      title,
+      titleBn: sanitizeText_(post.titleBn, 120),
+      description: sanitizeText_(post.description, 140),
+      descriptionBn: sanitizeText_(post.descriptionBn, 140),
+      url,
+      image,
+      category: categories.includes(post.category) ? post.category : 'Announcement',
+      pinned: post.pinned === true,
+      isNew: post.isNew === true,
+      hidden: post.hidden === true,
+      publishAt: String(post.publishAt || ''),
+      expireAt: String(post.expireAt || ''),
+      createdAt: Number.isFinite(Date.parse(createdAt)) ? createdAt : new Date().toISOString(),
+    };
+  });
+}
+
+function getVisibleNewsPosts_(raw) {
+  const now = Date.now();
+  try {
+    return normalizeNewsPosts_(raw || '[]').filter((post) =>
+      !post.hidden && (!post.publishAt || Date.parse(post.publishAt) <= now) && (!post.expireAt || Date.parse(post.expireAt) > now)
+    );
+  } catch (e) {
+    Logger.log('Could not parse news_posts config: ' + e);
+    return [];
+  }
+}
+
+function isAllowedNewsImageUrl_(rawUrl, sourcePage) {
+  const match = String(rawUrl || '').trim().match(/^https:\/\/([^/?#]+)(?:[/?#]|$)/i);
+  if (!match || match[1].includes('@')) return false;
+  const authority = match[1].toLowerCase();
+  if (authority.includes(':') && !authority.endsWith(':443')) return false;
+  const host = authority.replace(/:443$/, '').replace(/\.$/, '');
+  const allowedImageDomains = ['fbcdn.net', 'fbsbx.com', 'facebook.com', 'cdninstagram.com', 'ytimg.com', 'googleusercontent.com'];
+  const isAllowedImageHost = allowedImageDomains.some((domain) => host === domain || host.endsWith('.' + domain));
+  if (sourcePage) return /(^|\.)facebook\.com$|(^|\.)fb\.com$/i.test(host);
+  return isAllowedImageHost;
+}
+
+function removeUrlQueryParameter_(rawUrl, parameterName) {
+  const match = String(rawUrl || '').match(/^([^?#]*)(?:\?([^#]*))?(#.*)?$/);
+  if (!match) return String(rawUrl || '');
+  const parameters = (match[2] || '').split('&').filter(function (parameter) {
+    if (!parameter) return false;
+    const rawName = parameter.split('=')[0];
+    try { return decodeURIComponent(rawName.replace(/\+/g, ' ')).toLowerCase() !== parameterName.toLowerCase(); }
+    catch (e) { return rawName.toLowerCase() !== parameterName.toLowerCase(); }
+  });
+  return match[1] + (parameters.length ? '?' + parameters.join('&') : '') + (match[3] || '');
+}
+
+function findFacebookOgImage_(sourceUrl) {
+  let source = String(sourceUrl || '').trim();
+  if (!isAllowedNewsImageUrl_(source, true)) return '';
+  source = removeUrlQueryParameter_(source, 'app');
+  const response = UrlFetchApp.fetch(source, {
+    method: 'get',
+    followRedirects: true,
+    muteHttpExceptions: true,
+    headers: {
+      'User-Agent': 'facebookexternalhit/1.1 (+http://www.facebook.com/externalhit_uatext.php)',
+      Accept: 'text/html',
+    },
+  });
+  if (response.getResponseCode() < 200 || response.getResponseCode() >= 300) return '';
+  const html = response.getContentText().slice(0, 1500000);
+  const tags = html.match(/<meta\b[^>]*>/gi) || [];
+  const candidates = [];
+  for (let i = 0; i < tags.length; i++) {
+    const tag = tags[i];
+    const property = tag.match(/\b(?:property|name)\s*=\s*(["'])(.*?)\1/i);
+    if (!property || !['og:image', 'og:image:secure_url', 'twitter:image'].includes(property[2].toLowerCase())) continue;
+    const content = tag.match(/\bcontent\s*=\s*(["'])(.*?)\1/i);
+    if (!content) continue;
+    try {
+      const imageUrl = content[2].replace(/&amp;/g, '&').replace(/&quot;/g, '"').replace(/&#39;|&apos;/g, "'").trim();
+      if (isAllowedNewsImageUrl_(imageUrl, false)) candidates.push(imageUrl);
+    } catch (e) { /* Try the next Open Graph image tag. */ }
+  }
+  candidates.sort(function (a, b) {
+    const priority = function (value) {
+      const host = value.match(/^https:\/\/([^/?#]+)/i);
+      const hostname = host ? host[1].toLowerCase() : '';
+      return /(^|\.)fbcdn\.net(?::443)?$/.test(hostname) ? 0 : /(^|\.)fbsbx\.com(?::443)?$/.test(hostname) ? 2 : 1;
+    };
+    return priority(a) - priority(b);
+  });
+  return candidates[0] || '';
+}
+
+function fetchNewsImageData_(rawImageUrl) {
+  if (!isAllowedNewsImageUrl_(rawImageUrl, false)) return null;
+  let imageUrl = String(rawImageUrl);
+  const isFacebookLookaside = /^https:\/\/lookaside\.fbsbx\.com\/lookaside\/crawler\/media(?:[/?#]|$)/i.test(imageUrl);
+  if (isFacebookLookaside && /[?&]media_id=/.test(imageUrl) && !/[?&]get_thumbnail=/.test(imageUrl)) {
+    imageUrl += (imageUrl.includes('?') ? '&' : '?') + 'get_thumbnail=1';
+  }
+  const response = UrlFetchApp.fetch(imageUrl, {
+    method: 'get',
+    followRedirects: true,
+    muteHttpExceptions: true,
+    headers: {
+      'User-Agent': isFacebookLookaside ? 'facebookexternalhit/1.1 (+http://www.facebook.com/externalhit_uatext.php)' : 'Mozilla/5.0 (compatible; BBCNewsImage/1.0)',
+      Accept: 'image/avif,image/webp,image/apng,image/*,*/*;q=0.8',
+      ...(isFacebookLookaside ? { Referer: 'https://www.facebook.com/' } : {}),
+    },
+  });
+  if (response.getResponseCode() < 200 || response.getResponseCode() >= 300) return null;
+  const mimeType = String(response.getHeaders()['Content-Type'] || response.getBlob().getContentType() || '').split(';')[0].toLowerCase();
+  if (!/^image\/(avif|gif|jpeg|png|webp)$/.test(mimeType)) return null;
+  const bytes = response.getContent();
+  if (!bytes || bytes.length > 4 * 1024 * 1024) return null;
+  return { mimeType: mimeType, base64: Utilities.base64Encode(bytes) };
+}
+
+function handlePublicGetNewsImage_(payload, clientIp) {
+  checkRateLimit_('news_img_' + clientIp, 60, 60);
+  const postId = sanitizeText_(payload.postId, 64);
+  if (!postId) return { ok: false, error: 'News post not found.' };
+  const cfg = getConfigMap_();
+  const post = getVisibleNewsPosts_(cfg.news_posts).find((item) => item.id === postId);
+  if (!post) return { ok: false, error: 'News post is not publicly available.' };
+
+  let image = fetchNewsImageData_(post.image);
+  if (!image) image = fetchNewsImageData_(post.url);
+  if (!image) {
+    const refreshedUrl = findFacebookOgImage_(post.url);
+    if (refreshedUrl) image = fetchNewsImageData_(refreshedUrl);
+  }
+  if (!image) return { ok: false, error: 'Facebook did not provide a readable public image.' };
+  return { ok: true, data: image };
+}
+
+function handlePublicGetNewsPreviewImage_(payload, clientIp) {
+  checkRateLimit_('news_preview_img_' + clientIp, 30, 60);
+  const imageUrl = String(payload.imageUrl || '').trim();
+  const sourceUrl = String(payload.sourceUrl || '').trim();
+  if (imageUrl.length > 4096 || sourceUrl.length > 2048) return { ok: false, error: 'Preview URL is too long.' };
+  if (imageUrl && !isAllowedNewsImageUrl_(imageUrl, false)) return { ok: false, error: 'Preview image URL is not allowed.' };
+  if (sourceUrl && !isAllowedNewsImageUrl_(sourceUrl, true)) return { ok: false, error: 'Facebook post URL is not allowed.' };
+
+  let image = imageUrl ? fetchNewsImageData_(imageUrl) : null;
+  if (!image && sourceUrl) {
+    const refreshedUrl = findFacebookOgImage_(sourceUrl);
+    if (refreshedUrl) image = fetchNewsImageData_(refreshedUrl);
+  }
+  if (!image) return { ok: false, error: 'Facebook did not provide a readable public image.' };
+  return { ok: true, data: image };
 }
 
 function normalizeWalletNumber_(value) {

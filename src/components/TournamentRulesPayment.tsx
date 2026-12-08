@@ -190,7 +190,7 @@ export function SupportIcon({ kind }: { kind: SupportKind }) {
 export function TournamentRulesPayment({ config }: Props) {
   const { locale } = usePublicLocale();
   const t = (text: string, values?: Record<string, string | number>) => translate(locale, text, values);
-  const rules = splitRules(locale === 'bn' ? config.rulesTextBn || config.rulesText : config.rulesText);
+  const rules = splitRules(locale === 'bn' ? config.rulesTextBn || '' : config.rulesText);
   const [showAllRules, setShowAllRules] = useState(false);
 
   return (
@@ -206,7 +206,7 @@ export function TournamentRulesPayment({ config }: Props) {
       <div className={styles.rulesContent}>
         <header className={styles.rulesHeader}>
           <h2 id="tournament-rules-heading" className={`${styles.rulesHeading} hero-victory-text`}>
-            Tournament rules
+            {t('Tournament rules')}
           </h2>
           <p className={styles.rulesSubline}>
             {t('Read before you drop ')}<span>/</span> {t('Play fair ')}<span>/</span> {t('Fight hard')}

@@ -1,8 +1,9 @@
 import Image from 'next/image';
 import Link from 'next/link';
-import { ShieldCheck } from 'lucide-react';
+import { ClipboardList, Newspaper, ShieldCheck } from 'lucide-react';
 import { translate, type Locale } from '@/lib/i18n';
 import { LanguageSwitcher } from './LanguageSwitcher';
+import { MobileNavigationMenu } from './MobileNavigationMenu';
 
 interface NavbarProps {
   tournamentName?: string;
@@ -53,30 +54,33 @@ export function Navbar({ tournamentName, eventLogoUrl, overlay = false, locale =
           )}
         </Link>
 
-        <nav aria-label={translate(locale, 'Primary Navigation')} className="flex items-center gap-1.5 sm:gap-4 shrink-0">
-          <Link
-            href="/register"
-            className={`inline-flex min-h-11 items-center text-[11px] sm:text-sm font-semibold uppercase tracking-wider px-2 sm:px-2.5 transition-colors ${
-              overlay
-                ? 'text-zinc-200 hover:text-[#ff3b4e]'
-                : 'text-slate-300 hover:text-volt-400'
-            }`}
-          >
-            {translate(locale, 'Register & Status')}
-          </Link>
-          <Link
-            href="/manager/login"
-            className={`inline-flex min-h-11 min-w-11 items-center justify-center gap-1 text-[11px] sm:text-xs font-semibold uppercase tracking-wider rounded px-2.5 sm:min-w-0 sm:px-2.5 sm:justify-start transition-colors ${
-              overlay
-                ? 'text-zinc-200 hover:text-[#ff3b4e] border border-white/25 hover:border-[#ff3b4e]/60 bg-transparent'
-                : 'text-slate-400 hover:text-trophy-400 border border-slate-700/80 hover:border-trophy-400/50'
-            }`}
-          >
-            <ShieldCheck className="h-4 w-4" />
-            <span className="hidden sm:inline">{translate(locale, 'Control Room')}</span>
-          </Link>
+        <div className="flex shrink-0 items-center gap-2 sm:gap-3">
+          <nav aria-label={translate(locale, 'Primary Navigation')} className="hidden items-center gap-2 sm:flex lg:gap-3">
+            <Link
+              href="/news"
+              className={`inline-flex min-h-11 items-center gap-1.5 px-2.5 text-[11px] font-semibold uppercase tracking-wider transition-colors sm:text-xs lg:text-sm ${overlay ? 'text-zinc-200 hover:text-[#ff3b4e]' : 'text-slate-300 hover:text-volt-400'}`}
+            >
+              <Newspaper className="h-4 w-4" aria-hidden="true" />
+              {translate(locale, 'News & Updates')}
+            </Link>
+            <Link
+              href="/register"
+              className={`inline-flex min-h-11 items-center gap-1.5 px-2.5 text-[11px] font-semibold uppercase tracking-wider transition-colors sm:text-xs lg:text-sm ${overlay ? 'text-zinc-200 hover:text-[#ff3b4e]' : 'text-slate-300 hover:text-volt-400'}`}
+            >
+              <ClipboardList className="h-4 w-4" aria-hidden="true" />
+              {translate(locale, 'Register & Status')}
+            </Link>
+            <Link
+              href="/manager/login"
+              className={`inline-flex min-h-11 items-center justify-center gap-1.5 rounded border px-2.5 text-[11px] font-semibold uppercase tracking-wider transition-colors sm:text-xs lg:text-sm ${overlay ? 'border-white/25 text-zinc-200 hover:border-[#ff3b4e]/60 hover:text-[#ff3b4e]' : 'border-slate-700/80 text-slate-400 hover:border-trophy-400/50 hover:text-trophy-400'}`}
+            >
+              <ShieldCheck className="h-4 w-4" aria-hidden="true" />
+              {translate(locale, 'Control Room')}
+            </Link>
+          </nav>
+          <MobileNavigationMenu locale={locale} overlay={overlay} />
           <LanguageSwitcher />
-        </nav>
+        </div>
       </div>
     </header>
   );

@@ -13,8 +13,10 @@ import {
   Settings,
   Users,
   Activity,
+  Newspaper,
 } from 'lucide-react';
-import { normalizeTournamentName, normalizeWalletNumber } from '@/lib/types';
+import { NewsFeed } from '@/components/NewsFeed';
+import { normalizeTournamentName, normalizeWalletNumber, type NewsPost } from '@/lib/types';
 import { normalizeBdPhone } from '@/lib/validation';
 
 interface TeamRecord {
@@ -49,11 +51,21 @@ interface OverviewPayload {
   logs: { logId: string; manager: string; action: string; target: string; details: string; timestamp: string }[];
 }
 
+function parseNewsPosts(raw?: string): NewsPost[] {
+  try {
+    const parsed: unknown = JSON.parse(raw || '[]');
+    if (!Array.isArray(parsed)) return [];
+    return parsed.map((post) => ['Update', 'Schedule'].includes(String(post?.category)) ? { ...post, category: 'Announcement' } : post) as NewsPost[];
+  } catch {
+    return [];
+  }
+}
+
 export default function ManagerDashboardPage() {
   const router = useRouter();
   const [data, setData] = useState<OverviewPayload | null>(null);
   const [loading, setLoading] = useState(true);
-  const [tab, setTab] = useState<'teams' | 'config' | 'room' | 'logs'>('teams');
+  const [tab, setTab] = useState<'teams' | 'config' | 'room' | 'logs' | 'news'>('teams');
   const [search, setSearch] = useState('');
   const [modeFilter, setModeFilter] = useState('ALL');
   const [statusFilter, setStatusFilter] = useState('ALL');
@@ -321,6 +333,7 @@ export default function ManagerDashboardPage() {
             { id: 'room', label: 'Room setup', icon: KeyRound },
             { id: 'config', label: 'Event settings', icon: Settings },
             { id: 'logs', label: 'Activity log', icon: Activity },
+            { id: 'news', label: 'News & Updates', icon: Newspaper },
           ].map((item) => {
             const Icon = item.icon;
             return (
@@ -341,6 +354,12 @@ export default function ManagerDashboardPage() {
             );
           })}
         </nav>
+
+        {tab === 'news' && (
+          <div className="rounded-xl border border-white/10 bg-[#08070a] p-3 sm:p-5">
+            <NewsFeed posts={parseNewsPosts(data.config.news_posts)} managerPosts={parseNewsPosts(data.config.news_posts)} matchDate={data.config.tournament_start_iso || ''} locale="en" tickerText={data.config.news_ticker_text || ''} tickerTextBn={data.config.news_ticker_text_bn || ''} managerTools />
+          </div>
+        )}
 
         {tab === 'teams' && (
           <div className="space-y-4">
@@ -680,7 +699,6 @@ export default function ManagerDashboardPage() {
               {[
                 { key: 'announcement', label: 'Live Announcement Banner', rows: 2 },
                 { key: 'announcement_bn', label: 'Live Announcement Banner (Bengali)', rows: 2 },
-                { key: 'description', label: 'Event Description', rows: 2 },
                 { key: 'payment_instructions', label: 'Payment Instructions', rows: 3 },
                 { key: 'payment_instructions_bn', label: 'Payment Instructions (Bengali)', rows: 3 },
                 { key: 'rules_text', label: 'Tournament Rules', rows: 4 },

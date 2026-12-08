@@ -25,6 +25,9 @@ export const FALLBACK_PUBLIC_CONFIG: PublicTournamentConfig = {
   announcement: '',
   heroBannerUrl: '',
   eventLogoUrl: '',
+  newsPosts: [],
+  newsTickerText: '',
+  newsTickerTextBn: '',
 };
 
 /**
