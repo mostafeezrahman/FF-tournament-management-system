@@ -16,6 +16,18 @@
   color: var(--footer-text);
 }
 
+:global(body[data-language='bn']) .footer {
+  font-family: 'Noto Sans Bengali', 'Hind Siliguri', 'Nirmala UI', 'Vrinda', sans-serif;
+}
+
+:global(body[data-language='bn']) .footer .navigationLink,
+:global(body[data-language='bn']) .footer .infoRow > span,
+:global(body[data-language='bn']) .footer .infoRow strong,
+:global(body[data-language='bn']) .footer .utilityBar p {
+  font-family: 'Noto Sans Bengali', 'Hind Siliguri', 'Nirmala UI', 'Vrinda', sans-serif;
+  letter-spacing: normal;
+}
+
 .footer::before,
 .footer::after {
   position: absolute;

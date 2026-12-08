@@ -6,8 +6,9 @@ import { HeroInteraction } from './hero/HeroInteraction';
 import { HeroBackground } from './hero/HeroBackground';
 import { HeroTypography } from './hero/HeroTypography';
 import { CharacterOverlay } from './hero/CharacterOverlay';
+import { translate, type Locale } from '@/lib/i18n';
 
-export function HeroBanner({ config }: { config: PublicTournamentConfig }) {
+export function HeroBanner({ config, locale = 'en' }: { config: PublicTournamentConfig; locale?: Locale }) {
   const enabledFees = config.enabledModes
     .map((m) => ({ mode: m, fee: config.fees[m] }))
     .filter((item) => typeof item.fee === 'number' && item.fee >= 0);
@@ -23,11 +24,13 @@ export function HeroBanner({ config }: { config: PublicTournamentConfig }) {
   const entryFeeSub =
     enabledFees.length > 0
       ? enabledFees.map((f) => `${f.mode.slice(0, 2)} ${f.fee}`).join(' • ')
-      : 'Check modes below';
+      : translate(locale, 'Check modes below');
 
   const statusDot = config.registrationStatus === 'OPEN'
-    ? { label: 'OPEN', cls: 'bg-[#e11d38]/25 text-[#ff4d63] border-[#ff3b4e]/50' }
-    : { label: 'CLOSED', cls: 'bg-zinc-700/50 text-zinc-300 border-zinc-500/50' };
+    ? { label: translate(locale, 'OPEN'), cls: 'bg-[#e11d38]/25 text-[#ff4d63] border-[#ff3b4e]/50' }
+    : config.registrationStatus === 'CLOSED'
+      ? { label: translate(locale, 'CLOSED'), cls: 'bg-zinc-700/50 text-zinc-300 border-zinc-500/50' }
+      : { label: translate(locale, 'SETUP'), cls: 'bg-amber-400/15 text-amber-200 border-amber-400/40' };
 
   return (
     <HeroInteraction className="relative w-full overflow-hidden bg-[#050507] border-b border-red-900/40">
@@ -55,7 +58,7 @@ export function HeroBanner({ config }: { config: PublicTournamentConfig }) {
             <div className="bg-black/65 border border-white/10 rounded p-2">
               <div className="flex items-center gap-1 text-[10px] font-mono uppercase tracking-wider text-zinc-400">
                 <Trophy className="w-3 h-3 text-amber-400 shrink-0" />
-                Prize Pool
+                {translate(locale, 'Prize Pool')}
               </div>
               <div className="font-display text-base lg:text-lg font-bold text-amber-400 mt-0.5 truncate">
                 {config.prizePool || 'TBA'}
@@ -65,7 +68,7 @@ export function HeroBanner({ config }: { config: PublicTournamentConfig }) {
             <div className="bg-black/65 border border-white/10 rounded p-2">
               <div className="flex items-center gap-1 text-[10px] font-mono uppercase tracking-wider text-zinc-400">
                 <Ticket className="w-3 h-3 text-[#ff3b4e] shrink-0" />
-                Entry Fee
+                {translate(locale, 'Entry Fee')}
               </div>
               <div className="font-display text-base lg:text-lg font-bold text-white mt-0.5 truncate">
                 {entryFeeLabel}
@@ -77,9 +80,9 @@ export function HeroBanner({ config }: { config: PublicTournamentConfig }) {
           <div className="space-y-1.5">
             <div className="flex items-center gap-1.5 text-[10px] font-mono uppercase tracking-wider text-zinc-400">
               <Clock className="w-3 h-3 text-[#ff3b4e]" />
-              Match Countdown
+              {translate(locale, 'Match Countdown')}
             </div>
-            <CountdownTimer targetIso={config.tournamentStartIso} variant="crimson" paused={config.registrationStatus !== 'OPEN'} />
+            <CountdownTimer targetIso={config.tournamentStartIso} variant="crimson" paused={config.registrationStatus !== 'OPEN'} locale={locale} />
           </div>
 
           <div className="pt-0.5 flex flex-col gap-1.5">
@@ -88,7 +91,7 @@ export function HeroBanner({ config }: { config: PublicTournamentConfig }) {
                 href="/register"
                 className="clip-cta w-full inline-flex items-center justify-center gap-2 bg-[#e11d38] hover:bg-[#ff2a40] text-white font-display font-bold uppercase tracking-wider text-sm py-2.5 px-4 shadow-[0_0_24px_rgba(225,29,56,0.45)] transition-all active:scale-[0.99] focus:outline-none focus-visible:ring-2 focus-visible:ring-white"
               >
-                Join Tournament
+                {translate(locale, 'Join Tournament')}
                 <ArrowRight className="w-4 h-4" />
               </Link>
             ) : (
@@ -96,7 +99,7 @@ export function HeroBanner({ config }: { config: PublicTournamentConfig }) {
                 href="/register"
                 className="clip-cta w-full inline-flex items-center justify-center gap-2 bg-[#e11d38] hover:bg-[#ff2a40] text-white font-display font-bold uppercase tracking-wider text-sm py-2.5 px-4 shadow-[0_0_20px_rgba(225,29,56,0.35)] transition-all focus:outline-none focus-visible:ring-2 focus-visible:ring-white"
               >
-                Register & Status
+                {translate(locale, 'Register & Status')}
                 <ArrowRight className="w-4 h-4" />
               </Link>
             )}
@@ -120,7 +123,7 @@ export function HeroBanner({ config }: { config: PublicTournamentConfig }) {
             <div className="bg-black/65 border border-white/10 rounded p-2.5">
               <div className="flex items-center gap-1 text-[10px] font-mono uppercase tracking-wider text-zinc-400">
                 <Trophy className="w-3 h-3 text-amber-400" />
-                Prize Pool
+                {translate(locale, 'Prize Pool')}
               </div>
               <div className="font-display text-lg font-bold text-amber-400 mt-0.5">
                 {config.prizePool || 'TBA'}
@@ -130,7 +133,7 @@ export function HeroBanner({ config }: { config: PublicTournamentConfig }) {
             <div className="bg-black/65 border border-white/10 rounded p-2.5">
               <div className="flex items-center gap-1 text-[10px] font-mono uppercase tracking-wider text-zinc-400">
                 <Ticket className="w-3 h-3 text-[#ff3b4e]" />
-                Entry Fee
+                {translate(locale, 'Entry Fee')}
               </div>
               <div className="font-display text-lg font-bold text-white mt-0.5">
                 {entryFeeLabel}
@@ -142,16 +145,16 @@ export function HeroBanner({ config }: { config: PublicTournamentConfig }) {
           <div className="space-y-1.5">
             <div className="flex items-center gap-1.5 text-[10px] font-mono uppercase tracking-wider text-zinc-400">
               <Clock className="w-3 h-3 text-[#ff3b4e]" />
-              Match Countdown
+              {translate(locale, 'Match Countdown')}
             </div>
-            <CountdownTimer targetIso={config.tournamentStartIso} variant="crimson" paused={config.registrationStatus !== 'OPEN'} />
+            <CountdownTimer targetIso={config.tournamentStartIso} variant="crimson" paused={config.registrationStatus !== 'OPEN'} locale={locale} />
           </div>
 
           <Link
             href="/register"
             className="clip-cta w-full inline-flex items-center justify-center gap-2 bg-[#e11d38] hover:bg-[#ff2a40] text-white font-display font-bold uppercase tracking-wider text-sm py-3 px-4 shadow-[0_0_20px_rgba(225,29,56,0.4)]"
           >
-            {config.registrationStatus === 'OPEN' ? 'Join Tournament' : 'Register & Status'}
+            {config.registrationStatus === 'OPEN' ? translate(locale, 'Join Tournament') : translate(locale, 'Register & Status')}
             <ArrowRight className="w-4 h-4" />
           </Link>
         </div>

@@ -24,6 +24,24 @@ body {
   scrollbar-width: none;
 }
 
+body[data-language='bn'] {
+  font-family: 'Noto Sans Bengali', 'Hind Siliguri', 'Nirmala UI', 'Vrinda', sans-serif;
+  line-height: 1.55;
+}
+
+body[data-language='bn'] .font-display,
+body[data-language='bn'] .font-sans {
+  font-family: 'Noto Sans Bengali', 'Hind Siliguri', 'Nirmala UI', 'Vrinda', sans-serif;
+}
+
+body[data-language='bn'] .team-details-print {
+  font-family: 'Noto Sans Bengali', 'Hind Siliguri', 'Nirmala UI', 'Vrinda', sans-serif;
+}
+
+body[data-language='bn'] .announcement-viewport p {
+  font-family: 'Noto Sans Bengali', 'Hind Siliguri', 'Nirmala UI', 'Vrinda', sans-serif;
+}
+
 .broadcast-grid {
   background-image:
     linear-gradient(to right, rgba(225, 29, 56, 0.08) 1px, transparent 1px),

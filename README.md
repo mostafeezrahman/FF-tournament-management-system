@@ -65,6 +65,8 @@ As of **2 December 2026**, the following has been verified against the live depl
 
 > **Important:** the working Apps Script deployment is authenticated, but it may be running an **older copy** of `apps-script/Code.gs`. After any backend change, paste the latest `Code.gs` into the editor and deploy a **new version of the existing deployment** so the `/exec` URL stays the same. This README documents the source in this repository, which is the intended latest behavior.
 
+> **Source update — 6 December 2026:** `npm run typecheck`, ESLint on the changed files, and `npm run build` pass for the current workspace. The live deployment has not been re-verified after these source changes; deploy the latest `apps-script/Code.gs` before relying on the updated registration states or Bengali event-content fields.
+
 ---
 
 ## How to Read This Document
@@ -85,8 +87,9 @@ Words in `code font` are exact identifiers: environment variable names, sheet na
 ### For players (public, no account required)
 
 1. **See the event** — tournament name, organizer, description, announcement banner, prize pool, match date, countdown, enabled modes, entry fees, slots used and remaining, rules, payment numbers, and support contact.
+   - The public pages have an English/Bengali language switch in the navigation; the selected language is saved in the `bbc-language` cookie.
 2. **Register a team** — choose SOLO (1 player), DUO (2 players), or SQUAD (4 players plus an optional substitute), enter the captain's details and each player's in-game name and Free Fire UID, then submit a bKash or Nagad payment claim with the sender number and transaction ID.
-3. **Receive a private Team Code** — after a successful registration the website shows a Team Code such as `FF-ABCD-EFGH`. The code is used for status and room lookup, and organizers can retrieve it from the private control room if needed.
+3. **Receive a private Team Code** — after a successful registration the website shows a Team Code such as `FF-ABCD-EFGH`, with copy and downloadable receipt options. The code is used for status and room lookup, and organizers can retrieve it from the private control room if needed.
 4. **Check status** — enter the Team Code plus the registered captain phone number to see the roster and payment status (`PENDING`, `APPROVED`, or `REJECTED`, with the rejection reason if any).
 5. **Reveal room credentials** — once the payment is approved **and** the organizer's release time has passed, the same lookup page can reveal the room ID and password.
 
@@ -206,12 +209,17 @@ Three rules explain almost everything:
 - [x] Optional SQUAD substitute
 - [x] bKash and Nagad payment claims
 - [x] One-time Team Code receipt with copy-to-clipboard
+- [x] Downloadable text receipt with the Team Code and status lookup instructions
 - [x] Approved-team PDF with private Team Code, roster, payment, and released room details
 - [x] Team status lookup using Team Code + captain phone
 - [x] Payment rejection reason shown to the player
 - [x] Time-locked room credentials for approved teams
 - [x] Responsive mobile-first layout
 - [x] Configurable hero banner and event logo
+- [x] English/Bengali language switch across player-facing pages and the approved-team PDF
+- [x] Optional Bengali announcement, tournament rules, and payment instructions
+- [x] Closed/setup registration states stop new registrations; the hero countdown displays zero while registration is not open
+- [x] Team status lookup remains available when event configuration cannot be loaded
 
 ### Organizer experience
 
@@ -258,7 +266,7 @@ Three rules explain almost everything:
 | Language | TypeScript 5 | Type safety across pages, API routes, and shared types |
 | Styling | Tailwind CSS 3 | Utility-first responsive design and custom arena theme |
 | Icons | lucide-react | Consistent icon set |
-| Fonts | Oswald + Barlow via `next/font/google` | Display and body typography |
+| Fonts | Local Moonscape, Space Grotesk, Space Mono, and Cascadia Code; Bengali-capable system font fallback for translated copy | Preserve the esports display artwork while rendering Bengali UI text |
 | Backend | Google Apps Script | Serverless JSON API with no separate hosting bill |
 | Database | Google Sheets | Free, familiar, editable by organizers, auditable |
 | Auth | Apps Script cache sessions + HMAC-signed cookie | No external auth provider required |
@@ -823,7 +831,7 @@ These are the exact keys accepted by `manager.updateConfig`. Any other key is ig
 | `tournament_name` | `Baliadangi BOOYAH Cup R1` | Text | Page title, navbar, hero, footer |
 | `organizer_name` | `Bengal Esports Community` | Text | “Hosted by” label |
 | `description` | Community tournament sentence | Text | Hero description |
-| `registration_status` | `SETUP` | `OPEN`, `CLOSED`, `SETUP` | Whether registration is accepted |
+| `registration_status` | `OPEN` for new sheets; stored values may also be `CLOSED` or legacy `SETUP` | Manager UI: `OPEN` or `CLOSED`; public responses recognize `OPEN`, `CLOSED`, or `SETUP` | Whether registration is accepted; only `OPEN` accepts new teams |
 | `tournament_start_iso` | `2026-12-20T20:00:00+06:00` | ISO 8601 with offset | Match date and countdown target |
 | `enabled_modes` | `SOLO,DUO,SQUAD` | Comma-separated | Modes shown and accepted |
 | `entry_fee_solo` | `100` | Integer BDT | SOLO fee and server-side amount check |
@@ -836,9 +844,12 @@ These are the exact keys accepted by `manager.updateConfig`. Any other key is ig
 | `bkash_number` | empty | Text | Public bKash number and payment instructions |
 | `nagad_number` | empty | Text | Public Nagad number |
 | `payment_instructions` | Send Money text | Text | Payment guidance |
+| `payment_instructions_bn` | empty | Text | Bengali payment guidance; used when Bengali is selected and non-empty |
 | `rules_text` | Three numbered rules | Multiline text | Rules panel |
+| `rules_text_bn` | empty | Multiline text | Bengali rules; used when Bengali is selected and non-empty |
 | `contact_info` | Discord/WhatsApp placeholder | Text | Support contact panel |
 | `announcement` | Welcome message | Text | Announcement banner; hidden when empty |
+| `announcement_bn` | empty | Text | Bengali announcement; used when Bengali is selected and non-empty |
 | `hero_banner_url` | empty | `https://...` or `/images/...` | Hero background image |
 | `event_logo_url` | empty | `https://...` or `/images/...` | Navbar logo |
 
@@ -848,7 +859,7 @@ These are the exact keys accepted by `manager.updateConfig`. Any other key is ig
 | --- | --- | --- | --- |
 | `OPEN` | REGISTRATION OPEN | Enabled | Accepts registrations while slots remain |
 | `CLOSED` | REGISTRATION CLOSED | Shows closed message | Rejects with “Registration is currently closed.” |
-| `SETUP` | EVENT SETUP IN PROGRESS | Shows setup message | Rejects with “Registration is currently closed.” |
+| `SETUP` | SETUP | Shows setup-in-progress message | Rejects with “Registration is currently closed.” |
 
 > The live deployment currently reports `SETUP`. Set `registration_status` to `OPEN` and configure `bkash_number` and `nagad_number` before announcing registration.
 
@@ -858,7 +869,8 @@ These are the exact keys accepted by `manager.updateConfig`. Any other key is ig
   - `2026-12-20T20:00:00+06:00`
   - `2026-12-20T19:45:00+06:00`
 - The homepage formats the start time in `Asia/Dhaka` and labels it `(BST / UTC+6)`.
-- The countdown uses the browser's clock, so a device with a wrong clock will show a wrong countdown even though the server data is correct.
+- The countdown uses the browser's clock while registration is `OPEN`; it shows zero in every unit for `CLOSED` or `SETUP`.
+- While open, a device with a wrong clock will show a wrong countdown even though the server data is correct.
 - Room release comparison uses `Date.parse(releaseTime)` in Apps Script and the server clock.
 
 ## Page-by-Page Behavior
@@ -873,8 +885,9 @@ Three possible states:
 2. **Backend error** — if the config call fails, the page shows “Tournament Feed Temporarily Unavailable” plus a safe error message. The actual cause is logged on the server and can be diagnosed with `npm run check:backend`.
 3. **Normal** — renders:
    - `Navbar` with tournament name and optional logo
-   - `HeroBanner` with status badge, organizer, name, description, primary CTA, prize pool, remaining slots, Dhaka-formatted kickoff time, and live countdown
-   - Announcement banner (only when `announcement` is non-empty)
+   - `HeroBanner` with status badge, organizer, name, description, primary CTA, prize pool, remaining slots, Dhaka-formatted kickoff time, and a live countdown only while registration is open
+   - Icon-only English/Bengali switcher; preference is saved in the `bbc-language` cookie
+   - Announcement banner using `announcement` or `announcement_bn` according to the selected language
    - Three mode cards with fee, description, registered/max, slots left, and a Register button when eligible
    - Rules panel
    - Payment and support panel with bKash/Nagad numbers
@@ -886,11 +899,12 @@ The homepage never writes data.
 
 **Rendering:** server component that fetches config; the interactive sections are client components.
 
-- If the backend is unavailable or config fails, the form is replaced by “Registration backend is currently unavailable or in setup mode.”
-- `RegistrationForm` is shown when config is available, but it independently checks `registrationStatus`:
-  - `CLOSED` → “Registration Is Currently Not Open”, with the closed status.
-  - `OPEN` → the four-step wizard.
-- `StatusLookup` is always rendered below, even when registration is closed. Existing teams can still check status and unlock room credentials.
+- If the backend is unavailable or config fails, a registration-unavailable message is shown. `StatusLookup` remains available so existing teams can still check status and room credentials.
+- When configuration is available, the wizard is shown only when `registrationStatus` is `OPEN`.
+  - `CLOSED` shows a closed message.
+  - `SETUP` shows a setup-in-progress message.
+- After registration, players can copy the Team Code or download a text receipt. The approved-team PDF remains available from status lookup.
+- Player-facing interface labels and the approved-team PDF support English and Bengali. The stylized BOOYAH hero/footer artwork and brand headings remain English.
 
 #### Registration wizard steps
 
@@ -1084,11 +1098,11 @@ Recommended practice: set the release time 10–15 minutes before match start, a
 
 ```text
 Manager dashboard → Event Settings & Announcements
-  edit fields → Publish Changes to Live Site
+  edit English and optional Bengali fields → Publish Changes to Live Site
         │
 POST /api/manager/config → manager.updateConfig
         │
-Only the 21 allowed keys are written
+Only the 24 allowed keys are written
 Image URLs must be HTTPS or /images/...
 Each changed key gets updated_time and updated_by
 Audit log appended
@@ -1202,7 +1216,7 @@ Displays the most recent 40 entries with time, manager, action, target, and deta
 
 1. Set tournament name, organizer, description, rules, contact, fees, slots, and modes.
 2. Set bKash and Nagad numbers and payment instructions.
-3. Keep `registration_status = SETUP` until payment numbers are verified.
+3. Keep `registration_status = CLOSED` while configuring and verifying payment numbers.
 4. Set `registration_status = OPEN` when ready to accept teams.
 5. Review payments daily; approve only after matching the statement.
 6. Close registration (`CLOSED`) when slots are full or the deadline passes.
@@ -1514,7 +1528,7 @@ The CSP allows `'unsafe-inline'` for scripts and styles because Next.js injects 
 - [ ] Set tournament name, organizer, description, rules, contact, and announcement.
 - [ ] Verify entry fees and slot caps for each enabled mode.
 - [ ] Set `bkash_number` and `nagad_number`, then test the payment instructions.
-- [ ] Keep `registration_status = SETUP` until everything above is verified.
+- [ ] Keep `registration_status = CLOSED` until everything above is verified.
 - [ ] Set `registration_status = OPEN`.
 - [ ] Create manager accounts for trusted organizers.
 - [ ] Decide the room release time and enter it with the room ID/password ahead of match day.
@@ -1920,7 +1934,7 @@ Look for:
 13. **Apps Script quotas.** Very high traffic or long executions can hit Google quotas.
 14. **Client clock dependence.** The countdown uses the browser clock.
 15. **No offline mode or PWA support.**
-16. **No localization.** All copy is English.
+16. **Partial localization.** Public player-facing labels support English and Bengali; the manager interface remains English. `announcement_bn`, `rules_text_bn`, and `payment_instructions_bn` are optional and must be filled by the organizer. The stylized BOOYAH hero/footer artwork and brand headings intentionally remain English. Custom text without a Bengali value falls back to its configured source value.
 
 ### Suggested next steps
 
@@ -1957,7 +1971,7 @@ A Next.js 16 tournament website for a Free Fire community event, backed by a Goo
 - **Approve:** manager dashboard → `POST /api/manager/decision` → `manager.decidePayment` → update payment and registration → log.
 - **Status:** `POST /api/public/status` → `public.lookupStatus` → match hash + phone → return payment and room state.
 - **Room:** `POST /api/public/room` → `public.getRoom` → require approved + released + populated → return credentials.
-- **Config:** manager dashboard → `POST /api/manager/config` → `manager.updateConfig` → write 21 allowed keys → log.
+- **Config:** manager dashboard → `POST /api/manager/config` → `manager.updateConfig` → write 24 allowed keys → log.
 
 ### Invariants and rules
 
@@ -2102,9 +2116,12 @@ prize_pool
 bkash_number
 nagad_number
 payment_instructions
+payment_instructions_bn
 rules_text
+rules_text_bn
 contact_info
 announcement
+announcement_bn
 hero_banner_url
 event_logo_url
 ```
@@ -2196,3 +2213,4 @@ Update this README whenever any of these change:
 
 **End of README.** This document is the operating manual for the project. If you are an AI assistant answering questions about the site, use the facts above and do not invent features, credentials, or integrations that are not documented here.
 
+© 2027 Baliadangi Booyah Community - BBC

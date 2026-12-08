@@ -1,14 +1,16 @@
 'use client';
 
 import { useEffect, useState } from 'react';
+import { translate, type Locale } from '@/lib/i18n';
 
 interface CountdownTimerProps {
   targetIso: string;
   variant?: 'default' | 'crimson';
   paused?: boolean;
+  locale?: Locale;
 }
 
-export function CountdownTimer({ targetIso, variant = 'default', paused = false }: CountdownTimerProps) {
+export function CountdownTimer({ targetIso, variant = 'default', paused = false, locale = 'en' }: CountdownTimerProps) {
   const [timeLeft, setTimeLeft] = useState<{
     days: number;
     hours: number;
@@ -50,23 +52,23 @@ export function CountdownTimer({ targetIso, variant = 'default', paused = false 
   }, [targetIso, paused]);
 
   if (!paused && isNaN(Date.parse(targetIso))) {
-    return <p className="text-sm text-slate-400">Match schedule TBA</p>;
+    return <p className="text-sm text-slate-400">{translate(locale, 'Match schedule TBA')}</p>;
   }
 
   if (!paused && timeLeft?.expired) {
     return (
       <div className="inline-flex items-center gap-2 px-3 py-1.5 rounded bg-trophy-500/15 border border-trophy-400/40 text-trophy-400 font-display uppercase tracking-widest text-sm">
         <span className="h-2 w-2 rounded-full bg-trophy-400 animate-pulse" />
-        Match Window Live / Started
+        {translate(locale, 'Match Window Live / Started')}
       </div>
     );
   }
 
   const units = [
-    { label: 'DAYS', value: paused ? 0 : timeLeft?.days },
-    { label: 'HRS', value: paused ? 0 : timeLeft?.hours },
-    { label: 'MIN', value: paused ? 0 : timeLeft?.minutes },
-    { label: 'SEC', value: paused ? 0 : timeLeft?.seconds },
+    { label: translate(locale, 'DAYS'), value: paused ? 0 : timeLeft?.days },
+    { label: translate(locale, 'HRS'), value: paused ? 0 : timeLeft?.hours },
+    { label: translate(locale, 'MIN'), value: paused ? 0 : timeLeft?.minutes },
+    { label: translate(locale, 'SEC'), value: paused ? 0 : timeLeft?.seconds },
   ];
 
   return (

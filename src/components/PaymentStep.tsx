@@ -20,6 +20,8 @@ import { GameMode, normalizeWalletNumber, PaymentMethod, PublicTournamentConfig 
 import { isValidTrxId, normalizeBdPhone } from '@/lib/validation';
 import { getSupportLinks, SupportIcon } from './TournamentRulesPayment';
 import styles from './PaymentStep.module.css';
+import { translate } from '@/lib/i18n';
+import { usePublicLocale } from './PublicLocaleProvider';
 
 interface PaymentStepProps {
   config: PublicTournamentConfig;
@@ -94,6 +96,8 @@ export function PaymentStep({
   onBack,
   onSubmit,
 }: PaymentStepProps) {
+  const { locale } = usePublicLocale();
+  const t = (text: string, values?: Record<string, string | number>) => translate(locale, text, values);
   const [copiedKey, setCopiedKey] = useState<string | null>(null);
   const [copyError, setCopyError] = useState<string | null>(null);
   const copyTimerRef = useRef<number | null>(null);
@@ -117,8 +121,8 @@ export function PaymentStep({
   const trxReady = isValidTrxId(transactionId);
   const supportLinks = getSupportLinks(config.contactInfo);
   const paymentInstructions =
-    (config.paymentInstructions || '').trim() ||
-    `Send exactly ৳${feeLabel} BDT using bKash or Nagad Send Money. Do not use Payment or Merchant options. Keep the TrxID from the confirmation message and submit it below.`;
+    (locale === 'bn' ? config.paymentInstructionsBn || config.paymentInstructions : config.paymentInstructions || '').trim() ||
+    t('Send exactly ৳{fee} BDT using bKash or Nagad Send Money. Do not use Payment or Merchant options. Keep the TrxID from the confirmation message and submit it below.', { fee: feeLabel });
 
   const markCopied = (key: string) => {
     setCopiedKey(key);
@@ -136,7 +140,7 @@ export function PaymentStep({
     const number = walletNumbers[wallet.id];
     if (!number) {
       setCopiedKey(null);
-      setCopyError(`${wallet.name} is not configured yet. Contact the organizer before sending money.`);
+      setCopyError(t('{wallet} is not configured yet. Contact the organizer before sending money.', { wallet: wallet.name }));
       return;
     }
 
@@ -146,34 +150,34 @@ export function PaymentStep({
       markCopied(wallet.id);
     } catch {
       setCopiedKey(null);
-      setCopyError(`Could not copy automatically. Select the ${wallet.name} number and copy it manually.`);
+      setCopyError(t('Could not copy automatically. Select the {wallet} number and copy it manually.', { wallet: wallet.name }));
     }
   };
 
   const progressSteps: Array<{ title: string; detail: string; state: 'done' | 'now' | 'todo' }> = [
     {
-      title: 'Team details locked',
-      detail: `${mode} entry for ${displayTeam}`,
+      title: t('Team details locked'),
+      detail: t('{mode} entry for {team}', { mode, team: displayTeam }),
       state: 'done',
     },
     {
-      title: 'Send the fee',
-      detail: `Send exactly ৳${feeLabel} BDT through bKash or Nagad.`,
+      title: t('Send the fee'),
+      detail: t('Send exactly ৳{fee} BDT through bKash or Nagad.', { fee: feeLabel }),
       state: trxStarted ? 'done' : 'now',
     },
     {
-      title: 'Submit the TrxID',
-      detail: 'Add the wallet that paid, sender number, and transaction ID.',
+      title: t('Submit the TrxID'),
+      detail: t('Add the wallet that paid, sender number, and transaction ID.'),
       state: trxStarted ? 'now' : 'todo',
     },
     {
-      title: 'Team Code issued',
-      detail: 'Your private code appears right after the claim is submitted.',
+      title: t('Team Code issued'),
+      detail: t('Your private code appears right after the claim is submitted.'),
       state: 'todo',
     },
     {
-      title: 'Room unlocks after approval',
-      detail: 'The organizer verifies payment, then room credentials release on schedule.',
+      title: t('Room unlocks after approval'),
+      detail: t('The organizer verifies payment, then room credentials release on schedule.'),
       state: 'todo',
     },
   ];
@@ -191,55 +195,52 @@ export function PaymentStep({
         <div className={styles.statusBar} role="status">
           <span className={styles.statusDot} aria-hidden="true" />
           <span>
-            Team details ready for <strong>{displayTeam}</strong>. One step left: pay ৳{feeLabel} and
-            submit your TrxID.
+            {t('Team details ready for {team}. One step left: pay ৳{fee} and submit your TrxID.', { team: displayTeam, fee: feeLabel })}
           </span>
         </div>
 
         <header className={styles.hero}>
           <div className={styles.heroCopy}>
-            <span className={styles.kicker}>Step 03 — Payment checkpoint</span>
+            <span className={styles.kicker}>{t('Step 03 — Payment checkpoint')}</span>
             <h2 id="payment-step-heading" className={`${styles.title} hero-victory-text`}>
-              Payment &amp; support
+              {t('Payment & support')}
             </h2>
             <p className={styles.lede}>
-              Pay the <strong>{mode}</strong> entry fee outside the site, then submit your payment
-              claim. Your private Team Code is issued instantly; room access unlocks after the
-              organizer approves your payment.
+              {t('Pay the {mode} entry fee outside the site, then submit your payment claim. Your private Team Code is issued instantly; room access unlocks after the organizer approves your payment.', { mode })}
             </p>
             <div className={styles.heroMeta}>
               <span>
                 <LockKeyhole aria-hidden="true" />
-                {mode} entry
+                {t('{mode} entry', { mode })}
               </span>
               <span>
                 <ShieldCheck aria-hidden="true" />
-                Manual verification
+                {t('Manual verification')}
               </span>
               <span>
                 <Hash aria-hidden="true" />
-                TrxID required
+                {t('TrxID required')}
               </span>
             </div>
           </div>
 
           <div className={styles.feePlate}>
-            <span className={styles.feeLabel}>Entry fee</span>
+            <span className={styles.feeLabel}>{t('Entry fee')}</span>
             <div className={styles.feeAmount}>
               <span className={styles.currency} aria-hidden="true">
                 ৳
               </span>
               <span className={styles.feeNumber}>{feeLabel}</span>
             </div>
-            <span className={styles.feeUnit}>BDT · per {mode === 'SOLO' ? 'player' : 'team'}</span>
+            <span className={styles.feeUnit}>{t('BDT · per {who}', { who: mode === 'SOLO' ? 'player' : 'team' })}</span>
           </div>
         </header>
 
         <div className={styles.sectionLabel}>
           <span className={styles.sectionIndex}>01</span>
           <div>
-            <h3>Send the fee</h3>
-            <p>Tap a card to copy its number, then send ৳{feeLabel} using Send Money.</p>
+            <h3>{t('Send the fee')}</h3>
+            <p>{t('Tap a card to copy its number, then send ৳{fee} using Send Money.', { fee: feeLabel })}</p>
           </div>
         </div>
 
@@ -247,9 +248,9 @@ export function PaymentStep({
           <div className={styles.instructionHead}>
             <span className={styles.instructionLabel}>
               <ClipboardList aria-hidden="true" />
-              Payment instructions
+              {t('Payment instructions')}
             </span>
-            <span className={styles.instructionBadge}>Read before paying</span>
+            <span className={styles.instructionBadge}>{t('Read before paying')}</span>
           </div>
           <p className={styles.instructionText}>{paymentInstructions}</p>
         </div>
@@ -276,8 +277,8 @@ export function PaymentStep({
                     onClick={() => handleWalletClick(wallet)}
                     aria-label={
                       numberLabel
-                        ? `Copy ${wallet.name} personal number ${numberLabel}`
-                        : `${wallet.name} personal number is not configured`
+                        ? t('Copy {wallet} personal number {number}', { wallet: wallet.name, number: numberLabel })
+                        : t('{wallet} personal number is not configured', { wallet: wallet.name })
                     }
                     aria-pressed={selected}
                   >
@@ -299,10 +300,10 @@ export function PaymentStep({
                     </span>
 
                     <span className={styles.methodInfo}>
-                      <span className={styles.methodLabel}>Personal number</span>
+                      <span className={styles.methodLabel}>{t('Personal number')}</span>
                       <span className={styles.numberRow}>
                         <span className={styles.numberValue}>
-                          {numberLabel || 'Not configured'}
+                          {numberLabel || t('Not configured')}
                         </span>
                         <span className={styles.numberIcon} aria-hidden="true">
                           {copied ? <Check /> : <Copy />}
@@ -316,12 +317,12 @@ export function PaymentStep({
                         aria-live="polite"
                       >
                         {!numberLabel
-                          ? 'Not configured'
+                          ? t('Not configured')
                           : copied
-                            ? 'Number copied!'
+                            ? t('Number copied!')
                             : selected
-                              ? 'Selected for this claim'
-                              : 'Tap to copy'}
+                              ? t('Selected for this claim')
+                              : t('Tap to copy')}
                       </span>
                     </span>
                   </button>
@@ -339,10 +340,10 @@ export function PaymentStep({
         )}
 
         <div className={styles.progressHeader}>
-          <span>Claim route</span>
-          <span>{trxStarted ? 'TrxID stage' : 'Payment stage'}</span>
+          <span>{t('Claim route')}</span>
+          <span>{trxStarted ? t('TrxID stage') : t('Payment stage')}</span>
         </div>
-        <ol className={styles.progress} aria-label="Payment progress">
+        <ol className={styles.progress} aria-label={t('Payment progress')}>
           {progressSteps.map((progressStep) => {
             const stateClass =
               progressStep.state === 'done'
@@ -376,26 +377,24 @@ export function PaymentStep({
             <div>
               <span className={styles.vaultKicker}>
                 <LockKeyhole aria-hidden="true" />
-                Claim checkpoint
+                {t('Claim checkpoint')}
               </span>
-              <h3 className={styles.vaultTitle}>Team Code vault</h3>
+              <h3 className={styles.vaultTitle}>{t('Team Code vault')}</h3>
             </div>
             <span className={styles.vaultBadge}>
-              {paymentMethod === 'BKASH' ? 'bKash' : 'Nagad'} selected
+              {t('{wallet} selected', { wallet: paymentMethod === 'BKASH' ? 'bKash' : 'Nagad' })}
             </span>
           </div>
 
           <p className={styles.vaultIntro}>
-            Enter the sender number and TrxID from your payment message. Submitting this claim
-            reserves your slot and unlocks your private Team Code. The organizer still checks the
-            payment manually before room details are released.
+            {t('Enter the sender number and TrxID from your payment message. Submitting this claim reserves your slot and unlocks your private Team Code. The organizer still checks the payment manually before room details are released.')}
           </p>
 
           <div className={styles.fieldGrid}>
             <label className={styles.field} htmlFor="payment-sender-phone">
               <span className={styles.fieldLabel}>
                 <Smartphone aria-hidden="true" />
-                Sender mobile number
+                {t('Sender mobile number')}
               </span>
               <input
                 id="payment-sender-phone"
@@ -416,14 +415,14 @@ export function PaymentStep({
                 aria-describedby="payment-sender-help"
               />
               <span id="payment-sender-help" className={styles.fieldHint}>
-                {senderReady ? 'Valid sender number.' : 'The number that sent the money.'}
+                {senderReady ? t('Valid sender number.') : t('The number that sent the money.')}
               </span>
             </label>
 
             <label className={styles.field} htmlFor="payment-trx-id">
               <span className={styles.fieldLabel}>
                 <Hash aria-hidden="true" />
-                Transaction ID (TrxID)
+                {t('Transaction ID (TrxID)')}
               </span>
               <input
                 id="payment-trx-id"
@@ -441,7 +440,7 @@ export function PaymentStep({
                 aria-describedby="payment-trx-help"
               />
               <span id="payment-trx-help" className={styles.fieldHint}>
-                {trxReady ? 'TrxID format looks good.' : '6–20 letters or numbers from the payment message.'}
+                {trxReady ? t('TrxID format looks good.') : t('6–20 letters or numbers from the payment message.')}
               </span>
             </label>
           </div>
@@ -449,15 +448,14 @@ export function PaymentStep({
           {error && (
             <div className={styles.alert} role="alert">
               <AlertTriangle aria-hidden="true" />
-              <span>{error}</span>
+              <span>{t(error)}</span>
             </div>
           )}
 
           <div className={styles.claimActions}>
             <p className={styles.claimNote}>
               <ShieldCheck aria-hidden="true" />
-              Keep your Team Code private. You need it with your captain phone to check status and
-              unlock the room.
+              {t('Keep your Team Code private. You need it with your captain phone to check status and unlock the room.')}
             </p>
             <button
               type="submit"
@@ -468,12 +466,12 @@ export function PaymentStep({
               {submitting ? (
                 <>
                   <Loader2 className={styles.spinner} aria-hidden="true" />
-                  Submitting claim…
+                  {t('Submitting claim…')}
                 </>
               ) : (
                 <>
                   <ShieldCheck aria-hidden="true" />
-                  Submit claim &amp; unlock code
+                  {t('Submit claim & unlock code')}
                 </>
               )}
             </button>
@@ -484,14 +482,13 @@ export function PaymentStep({
           <div className={styles.supportCopy}>
             <span className={styles.online}>
               <span className={styles.onlineDot} aria-hidden="true" />
-              Organizers online
+              {t('Organizers online')}
             </span>
             <h3 id="payment-support-heading" className={styles.supportTitle}>
-              Need a hand?
+              {t('Need a hand?')}
             </h3>
             <p>
-              Payment stuck or your TrxID is not accepted? Message the organizers and include your
-              Team Code plus a screenshot of the payment.
+              {t('Payment stuck or your TrxID is not accepted? Message the organizers and include your Team Code plus a screenshot of the payment.')}
             </p>
           </div>
 
@@ -517,7 +514,7 @@ export function PaymentStep({
                   href={link.href}
                   target="_blank"
                   rel="noopener noreferrer"
-                  aria-label={`Open ${link.label}`}
+                  aria-label={t('Open {label}', { label: link.label })}
                 >
                   {content}
                 </a>
@@ -526,7 +523,7 @@ export function PaymentStep({
                   key={link.id}
                   className={`${styles.supportLink} ${styles.supportLinkDisabled}`}
                   aria-disabled="true"
-                  title={`${link.label} is not configured`}
+                  title={t('{label} is not configured', { label: link.label })}
                 >
                   {content}
                 </span>
@@ -538,11 +535,11 @@ export function PaymentStep({
         <div className={styles.pageFooter}>
           <button type="button" className={styles.backButton} onClick={onBack}>
             <ArrowLeft aria-hidden="true" />
-            Edit team details
+            {t('Edit team details')}
           </button>
           <span className={styles.securityNote}>
             <LockKeyhole aria-hidden="true" />
-            Payment details are shared only with the organizer
+            {t('Payment details are shared only with the organizer')}
           </span>
         </div>
       </div>

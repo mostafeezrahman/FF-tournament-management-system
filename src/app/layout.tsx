@@ -1,4 +1,5 @@
 import type { Metadata } from 'next';
+import { cookies } from 'next/headers';
 import localFont from 'next/font/local';
 import './globals.css';
 import 'locomotive-scroll/dist/locomotive-scroll.css';
@@ -65,14 +66,16 @@ export const metadata: Metadata = {
   },
 };
 
-export default function RootLayout({ children }: { children: React.ReactNode }) {
+export default async function RootLayout({ children }: { children: React.ReactNode }) {
+  const localeCookie = (await cookies()).get('bbc-language')?.value;
+  const locale = localeCookie === 'bn' ? 'bn' : 'en';
   return (
     <html
-      lang="en"
+      lang={locale}
       data-scroll-behavior="smooth"
       className={`${moonscape.variable} ${cascadiaCode.variable} ${spaceGrotesk.variable} ${spaceMono.variable}`}
     >
-      <body className="font-sans antialiased bg-arena-950 text-zinc-100 min-h-screen flex flex-col">
+      <body data-language={locale} className="font-sans antialiased bg-arena-950 text-zinc-100 min-h-screen flex flex-col">
         <ScrollEnhancements />
         {children}
       </body>

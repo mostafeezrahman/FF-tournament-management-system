@@ -679,9 +679,12 @@ export default function ManagerDashboardPage() {
             <div className="space-y-4">
               {[
                 { key: 'announcement', label: 'Live Announcement Banner', rows: 2 },
+                { key: 'announcement_bn', label: 'Live Announcement Banner (Bengali)', rows: 2 },
                 { key: 'description', label: 'Event Description', rows: 2 },
                 { key: 'payment_instructions', label: 'Payment Instructions', rows: 3 },
+                { key: 'payment_instructions_bn', label: 'Payment Instructions (Bengali)', rows: 3 },
                 { key: 'rules_text', label: 'Tournament Rules', rows: 4 },
+                { key: 'rules_text_bn', label: 'Tournament Rules (Bengali)', rows: 4 },
                 { key: 'contact_info', label: 'Organizer Contact / Support Info', rows: 2 },
               ].map((area) => (
                 <div key={area.key}>

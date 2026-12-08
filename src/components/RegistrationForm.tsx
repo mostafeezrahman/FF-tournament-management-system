@@ -5,6 +5,8 @@ import { CheckCircle2, Copy, FileDown, AlertTriangle, ArrowRight, ArrowLeft, Use
 import { GameMode, PaymentMethod, PlayerEntry, PublicTournamentConfig } from '@/lib/types';
 import { normalizeBdPhone, validateRegistrationPayload, validateSubstitutePlayer } from '@/lib/validation';
 import { PaymentStep } from './PaymentStep';
+import { translate } from '@/lib/i18n';
+import { usePublicLocale } from './PublicLocaleProvider';
 
 interface RegistrationReceipt {
   registrationId: string;
@@ -54,6 +56,8 @@ function isRegistrationReceipt(value: unknown): value is RegistrationReceipt {
 }
 
 export function RegistrationForm({ config }: { config: PublicTournamentConfig }) {
+  const { locale } = usePublicLocale();
+  const t = (text: string, values?: Record<string, string | number>) => translate(locale, text, values);
   const defaultMode = config.enabledModes[0] || 'SQUAD';
   const [step, setStep] = useState<1 | 2 | 3 | 4>(1);
   const [mode, setMode] = useState<GameMode>(defaultMode);
@@ -254,17 +258,17 @@ export function RegistrationForm({ config }: { config: PublicTournamentConfig })
   const downloadReceipt = () => {
     if (!receipt) return;
     const receiptText = [
-      `Tournament: ${config.tournamentName}`,
-      `Team/Player: ${receipt.teamName}`,
-      `Mode: ${receipt.mode}`,
-      `Registration ID: ${receipt.registrationId}`,
-      `Private Team Code: ${receipt.teamCode}`,
-      `Captain's Registered Phone: ${receipt.leaderPhone}`,
-      `Entry Fee: ${receipt.amount} BDT`,
-      'Payment Status: Pending review',
+      t('Tournament:') + ` ${config.tournamentName}`,
+      t('Team/Player:') + ` ${receipt.teamName}`,
+      t('Mode:') + ` ${receipt.mode}`,
+      t('Registration ID:') + ` ${receipt.registrationId}`,
+      t('Private Team Code:') + ` ${receipt.teamCode}`,
+      t("Captain's Registered Phone:") + ` ${receipt.leaderPhone}`,
+      t('Entry Fee:') + ` ${receipt.amount} BDT`,
+      t('Payment Status: Pending review'),
       '',
-      'To check your status, enter your team code and captain’s registered phone number on the Register & Status page.',
-      'Keep your team code private. Do not share it with others.',
+      t('To check your status, enter your team code and captain’s registered phone number on the Register & Status page.'),
+      t('Keep your team code private. Do not share it with others.'),
     ].join('\n');
     const blob = new Blob(['\uFEFF', receiptText], { type: 'text/plain;charset=utf-8' });
     const url = URL.createObjectURL(blob);
@@ -278,7 +282,7 @@ export function RegistrationForm({ config }: { config: PublicTournamentConfig })
   if (!receiptRestored) {
     return (
       <div role="status" className="bg-arena-900 border border-red-500/25 rounded-lg p-5 sm:p-8 text-sm text-slate-300">
-        Checking for a saved registration receipt...
+        {t('Checking for a saved registration receipt...')}
       </div>
     );
   }
@@ -293,16 +297,16 @@ export function RegistrationForm({ config }: { config: PublicTournamentConfig })
           <div className="flex items-center justify-between border-b border-zinc-800 pb-4">
             <div>
               <span className="text-xs font-mono font-bold uppercase tracking-widest text-volt-400">
-                STEP {step} OF 4
+                {t('STEP {step} OF 4', { step })}
               </span>
               <h2 className="font-display text-2xl sm:text-3xl uppercase font-bold text-white">
-                {step === 1 && 'Select Mode & Roster'}
-                {step === 2 && 'Review Team Details'}
-                {step === 4 && 'Registration Submitted'}
+                {step === 1 && t('Select Mode & Roster')}
+                {step === 2 && t('Review Team Details')}
+                {step === 4 && t('Registration Submitted')}
               </h2>
             </div>
             <div className="text-right">
-              <div className="text-xs uppercase text-zinc-400">Entry Fee</div>
+              <div className="text-xs uppercase text-zinc-400">{t('Entry Fee')}</div>
               <div className="font-display text-xl font-bold text-trophy-400">{expectedFee} BDT</div>
             </div>
           </div>
@@ -310,13 +314,13 @@ export function RegistrationForm({ config }: { config: PublicTournamentConfig })
           {error && (
             <div role="alert" className="flex items-start gap-2.5 bg-rose-950/70 border border-rose-500/40 text-rose-200 px-4 py-3 rounded text-sm">
               <AlertTriangle className="w-5 h-5 text-rose-400 shrink-0 mt-0.5" />
-              <span>{error}</span>
+              <span>{t(error)}</span>
             </div>
           )}
 
           {receiptWarning && (
             <div role="status" className="bg-amber-950/60 border border-amber-500/40 text-amber-100 px-4 py-3 rounded text-sm">
-              {receiptWarning}
+              {t(receiptWarning)}
             </div>
           )}
         </>
@@ -326,7 +330,7 @@ export function RegistrationForm({ config }: { config: PublicTournamentConfig })
         <div className="space-y-5">
           <div>
             <label className="block text-xs font-bold uppercase tracking-wider text-slate-300 mb-2">
-              1. Choose Enabled Mode
+              1. {t('Choose Enabled Mode')}
             </label>
             <div className="grid grid-cols-3 gap-2.5">
               {(['SOLO', 'DUO', 'SQUAD'] as GameMode[]).map((m) => {
@@ -348,7 +352,7 @@ export function RegistrationForm({ config }: { config: PublicTournamentConfig })
                     <div className="font-display text-lg font-bold">{m}</div>
                     <div className="text-xs text-trophy-400 font-semibold">{config.fees[m]} BDT</div>
                     <div className="text-[11px] text-slate-400 mt-0.5">
-                      {!enabled ? 'Disabled' : full ? 'Full' : `${left} slots left`}
+                      {!enabled ? t('Disabled') : full ? t('Full') : t('{left} slots left', { left })}
                     </div>
                   </button>
                 );
@@ -359,7 +363,7 @@ export function RegistrationForm({ config }: { config: PublicTournamentConfig })
           {mode !== 'SOLO' && (
             <div>
               <label htmlFor="teamName" className="block text-xs font-bold uppercase tracking-wider text-slate-300 mb-1.5">
-                Team Name *
+                {t('Team Name')} *
               </label>
               <input
                 id="teamName"
@@ -367,7 +371,7 @@ export function RegistrationForm({ config }: { config: PublicTournamentConfig })
                 maxLength={40}
                 value={teamName}
                 onChange={(e) => setTeamName(e.target.value)}
-                placeholder="e.g., Baliadangi Warriors"
+                placeholder={t('e.g., Baliadangi Warriors')}
                 className="w-full bg-arena-950 border border-slate-700 focus:border-volt-400 rounded px-3.5 py-2.5 text-sm text-white outline-none"
               />
             </div>
@@ -376,7 +380,7 @@ export function RegistrationForm({ config }: { config: PublicTournamentConfig })
           <div className="grid sm:grid-cols-2 gap-4">
             <div>
               <label htmlFor="leaderName" className="block text-xs font-bold uppercase tracking-wider text-slate-300 mb-1.5">
-                {mode === 'SOLO' ? 'Player Real Name *' : 'Team Captain Name *'}
+                {t(mode === 'SOLO' ? 'Player Real Name *' : 'Team Captain Name *')}
               </label>
               <input
                 id="leaderName"
@@ -384,14 +388,14 @@ export function RegistrationForm({ config }: { config: PublicTournamentConfig })
                 maxLength={40}
                 value={leaderName}
                 onChange={(e) => setLeaderName(e.target.value)}
-                placeholder="Full name"
+                placeholder={t('Full name')}
                 className="w-full bg-arena-950 border border-slate-700 focus:border-volt-400 rounded px-3.5 py-2.5 text-sm text-white outline-none"
               />
             </div>
 
             <div>
               <label htmlFor="leaderPhone" className="block text-xs font-bold uppercase tracking-wider text-slate-300 mb-1.5">
-                Captain Phone (Bangladesh) *
+                {t('Captain Phone (Bangladesh) *')}
               </label>
               <input
                 id="leaderPhone"
@@ -411,7 +415,7 @@ export function RegistrationForm({ config }: { config: PublicTournamentConfig })
 
           <div className="space-y-3">
             <div className="text-xs font-bold uppercase tracking-wider text-slate-300">
-              Starting Roster ({requiredCount} {requiredCount === 1 ? 'Player' : 'Players'}) *
+              {t(requiredCount === 1 ? 'Starting Roster ({count} Player) *' : 'Starting Roster ({count} Players) *', { count: requiredCount })}
             </div>
             {activePlayers.map((p, idx) => (
               <div key={idx} className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 bg-arena-950/70 p-3 rounded border border-slate-800">
@@ -420,8 +424,8 @@ export function RegistrationForm({ config }: { config: PublicTournamentConfig })
                   maxLength={40}
                   value={p.name}
                   onChange={(e) => updatePlayer(idx, 'name', e.target.value)}
-                  placeholder={`Player ${idx + 1} In-Game Name (IGN)`}
-                  aria-label={`Player ${idx + 1} In-Game Name`}
+                  placeholder={t('Player {index} In-Game Name (IGN)', { index: idx + 1 })}
+                  aria-label={t('Player {index} In-Game Name', { index: idx + 1 })}
                   className="bg-arena-900 border border-slate-700 focus:border-volt-400 rounded px-3 py-2 text-sm text-white outline-none"
                 />
                 <input
@@ -430,8 +434,8 @@ export function RegistrationForm({ config }: { config: PublicTournamentConfig })
                   maxLength={12}
                   value={p.uid}
                   onChange={(e) => updatePlayer(idx, 'uid', e.target.value)}
-                  placeholder={`Player ${idx + 1} Free Fire UID (8–12 digits)`}
-                  aria-label={`Player ${idx + 1} Free Fire UID`}
+                  placeholder={t('Player {index} Free Fire UID (8–12 digits)', { index: idx + 1 })}
+                  aria-label={t('Player {index} Free Fire UID', { index: idx + 1 })}
                   className="bg-arena-900 border border-slate-700 focus:border-volt-400 rounded px-3 py-2 text-sm text-white font-mono outline-none"
                 />
               </div>
@@ -440,12 +444,12 @@ export function RegistrationForm({ config }: { config: PublicTournamentConfig })
 
           <div className="space-y-2 pt-2 border-t border-slate-800">
             <div className="text-xs font-bold uppercase tracking-wider text-slate-400">
-              Substitute Player (Optional)
+              {t('Substitute Player (Optional)')}
             </div>
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
               <div>
                 <label htmlFor="subName" className="mb-1 block text-xs font-semibold text-slate-300">
-                  Substitute IGN
+                  {t('Substitute IGN')}
                 </label>
                 <input
                   id="subName"
@@ -453,13 +457,13 @@ export function RegistrationForm({ config }: { config: PublicTournamentConfig })
                   maxLength={40}
                   value={subName}
                   onChange={(e) => setSubName(e.target.value)}
-                  placeholder="Substitute in-game name"
+                  placeholder={t('Substitute in-game name')}
                   className="bg-arena-950 border border-slate-700 focus:border-volt-400 rounded px-3 py-2 text-sm text-white outline-none"
                 />
               </div>
               <div>
                 <label htmlFor="subUid" className="mb-1 block text-xs font-semibold text-slate-300">
-                  Substitute UID
+                  {t('Substitute UID')}
                 </label>
                 <input
                   id="subUid"
@@ -468,7 +472,7 @@ export function RegistrationForm({ config }: { config: PublicTournamentConfig })
                   maxLength={12}
                   value={subUid}
                   onChange={(e) => setSubUid(e.target.value)}
-                  placeholder="8–12 digit Free Fire UID"
+                  placeholder={t('8–12 digit Free Fire UID')}
                   className="bg-arena-950 border border-slate-700 focus:border-volt-400 rounded px-3 py-2 text-sm text-white font-mono outline-none"
                 />
               </div>
@@ -482,7 +486,7 @@ export function RegistrationForm({ config }: { config: PublicTournamentConfig })
               onClick={handleReviewRoster}
               className="inline-flex items-center gap-2 bg-volt-500 hover:bg-volt-400 disabled:cursor-wait disabled:opacity-50 text-white font-display font-bold uppercase tracking-wider px-6 py-2.5 rounded transition-colors"
             >
-              {checkingRegistration ? 'Checking Registration...' : 'Review Roster'}
+              {checkingRegistration ? t('Checking Registration...') : t('Review Roster')}
               <ArrowRight className="w-4 h-4" />
             </button>
           </div>
@@ -493,33 +497,33 @@ export function RegistrationForm({ config }: { config: PublicTournamentConfig })
         <div className="space-y-5">
           <div className="bg-arena-950 border border-zinc-800 rounded p-4 space-y-3 text-sm">
             <div className="flex justify-between">
-              <span className="text-zinc-400">Mode:</span>
+              <span className="text-zinc-400">{t('Mode:')}</span>
               <span className="font-bold text-volt-400">{mode}</span>
             </div>
             {mode !== 'SOLO' && (
               <div className="flex justify-between">
-                <span className="text-zinc-400">Team Name:</span>
+                <span className="text-zinc-400">{t('Team Name:')}</span>
                 <span className="font-semibold text-white">{teamName || '—'}</span>
               </div>
             )}
             <div className="flex justify-between">
-              <span className="text-zinc-400">Captain & Phone:</span>
+              <span className="text-zinc-400">{t('Captain & Phone:')}</span>
               <span className="font-semibold text-white">
                 {leaderName} ({normalizeBdPhone(leaderPhone) || leaderPhone})
               </span>
             </div>
             <div className="border-t border-zinc-800 pt-2">
-              <div className="text-xs uppercase text-zinc-400 mb-1.5">Players</div>
+              <div className="text-xs uppercase text-zinc-400 mb-1.5">{t('Players')}</div>
               <ul className="space-y-1">
                 {activePlayers.map((p, i) => (
                   <li key={i} className="flex justify-between text-zinc-200">
-                    <span>{i + 1}. {p.name || 'Missing IGN'}</span>
-                    <span className="font-mono text-xs text-zinc-400">UID: {p.uid || 'Missing'}</span>
+                    <span>{i + 1}. {p.name || t('Missing IGN')}</span>
+                    <span className="font-mono text-xs text-zinc-400">UID: {p.uid || t('Missing')}</span>
                   </li>
                 ))}
                 {(subName.trim() || subUid.trim()) && (
                   <li className="flex justify-between text-zinc-300 pt-1 border-t border-zinc-800/70">
-                    <span>Substitute: {subName}</span>
+                    <span>{t('Substitute:')} {subName}</span>
                     <span className="font-mono text-xs text-zinc-400">UID: {subUid}</span>
                   </li>
                 )}
@@ -534,7 +538,7 @@ export function RegistrationForm({ config }: { config: PublicTournamentConfig })
               className="inline-flex items-center gap-1.5 text-sm font-semibold text-zinc-300 hover:text-white px-4 py-2"
             >
               <ArrowLeft className="w-4 h-4" />
-              Edit Details
+              {t('Edit Details')}
             </button>
             <button
               type="button"
@@ -544,7 +548,7 @@ export function RegistrationForm({ config }: { config: PublicTournamentConfig })
               }}
               className="inline-flex items-center gap-2 bg-volt-500 hover:bg-volt-400 text-white font-display font-bold uppercase tracking-wider px-6 py-2.5 rounded transition-colors"
             >
-              Proceed to Payment
+              {t('Proceed to Payment')}
               <ArrowRight className="w-4 h-4" />
             </button>
           </div>
@@ -579,15 +583,15 @@ export function RegistrationForm({ config }: { config: PublicTournamentConfig })
             <div>
               <p className="text-xs font-bold uppercase tracking-widest text-volt-400">{config.tournamentName}</p>
               <h3 className="font-display text-xl uppercase font-bold text-white">
-                Slot Reserved — Payment Pending Review
+                {t('Slot Reserved — Payment Pending Review')}
               </h3>
-              <p className="text-xs text-zinc-400">Registration ID: {receipt.registrationId}</p>
+              <p className="text-xs text-zinc-400">{t('Registration ID:')} {receipt.registrationId}</p>
             </div>
           </div>
 
           <div className="bg-arena-950 border-2 border-trophy-400/60 rounded-lg p-5 space-y-3">
             <div className="text-xs font-bold uppercase tracking-widest text-trophy-400">
-              Your Private Team Code
+              {t('Your Private Team Code')}
             </div>
             <div className="flex items-center justify-between gap-3 bg-arena-900 border border-zinc-700 rounded px-4 py-3">
               <code className="font-mono text-xl sm:text-2xl font-bold text-white tracking-wider">
@@ -599,7 +603,7 @@ export function RegistrationForm({ config }: { config: PublicTournamentConfig })
                 className="inline-flex items-center gap-1.5 bg-volt-500 hover:bg-volt-400 text-white text-xs font-bold uppercase px-3 py-2 rounded transition-colors"
               >
                 <Copy className="w-3.5 h-3.5" />
-                {copied ? 'Copied!' : 'Copy'}
+                {copied ? t('Copied!') : t('Copy')}
               </button>
             </div>
             <button
@@ -608,13 +612,13 @@ export function RegistrationForm({ config }: { config: PublicTournamentConfig })
               className="inline-flex min-h-11 w-full items-center justify-center gap-2 rounded border border-slate-600 px-4 py-2.5 text-xs font-bold uppercase tracking-wide text-slate-100 transition-colors hover:border-volt-400 hover:text-white sm:w-auto"
             >
               <FileDown className="h-4 w-4" />
-              Download Receipt
+              {t('Download Receipt')}
             </button>
             <p className="text-xs text-slate-300 leading-relaxed">
-              This code is saved in this browser tab and will remain available after a refresh. It is also available to organizers in the Control Room. Copy it somewhere safe in case you switch devices or close this tab. You need this Team Code and your registered phone number ({receipt.leaderPhone}) to check approval status and unlock the Room ID & Password.
+              {t('This code is saved in this browser tab and will remain available after a refresh. It is also available to organizers in the Control Room. Copy it somewhere safe in case you switch devices or close this tab. You need this Team Code and your registered phone number ({phone}) to check approval status and unlock the Room ID & Password.', { phone: receipt.leaderPhone })}
             </p>
             <p className="text-xs text-amber-200">
-              The full team PDF will be available from Team Status after the organizer approves your payment.
+              {t('The full team PDF will be available from Team Status after the organizer approves your payment.')}
             </p>
           </div>
 
@@ -624,28 +628,28 @@ export function RegistrationForm({ config }: { config: PublicTournamentConfig })
                 <div className="flex items-center gap-3 border-b border-slate-800 pb-3">
                   <Users className="h-5 w-5 shrink-0 text-volt-400" />
                   <div>
-                    <h4 className="font-display font-bold uppercase tracking-wide text-white">Team Registration</h4>
+                    <h4 className="font-display font-bold uppercase tracking-wide text-white">{t('Team registration')}</h4>
                     <p className="text-xs text-slate-400">{receipt.mode} • {receipt.registrationId}</p>
                   </div>
                 </div>
 
                 <dl className="grid grid-cols-2 gap-3 text-sm">
                   <div className="col-span-2">
-                    <dt className="text-xs uppercase tracking-wide text-slate-400">Team Name</dt>
+                    <dt className="text-xs uppercase tracking-wide text-slate-400">{t('Team Name')}</dt>
                     <dd className="mt-1 break-words font-semibold text-white">{receipt.teamName || '—'}</dd>
                   </div>
                   <div>
-                    <dt className="text-xs uppercase tracking-wide text-slate-400">Captain</dt>
+                    <dt className="text-xs uppercase tracking-wide text-slate-400">{t('Captain')}</dt>
                     <dd className="mt-1 break-words text-slate-200">{receipt.leaderName || '—'}</dd>
                   </div>
                   <div>
-                    <dt className="text-xs uppercase tracking-wide text-slate-400">Captain Phone</dt>
+                    <dt className="text-xs uppercase tracking-wide text-slate-400">{t('Captain Phone')}</dt>
                     <dd className="mt-1 break-words font-mono text-slate-200">{receipt.leaderPhone}</dd>
                   </div>
                 </dl>
 
                 <div className="border-t border-slate-800 pt-3">
-                  <h5 className="mb-2 text-xs font-bold uppercase tracking-wide text-slate-400">Starting Roster</h5>
+                  <h5 className="mb-2 text-xs font-bold uppercase tracking-wide text-slate-400">{t('Starting Roster')}</h5>
                   <ul className="space-y-2">
                     {receipt.players.map((player, index) => (
                       <li key={`${player.uid}-${index}`} className="flex min-w-0 items-center justify-between gap-3 rounded bg-arena-900 px-3 py-2 text-sm">
@@ -668,37 +672,37 @@ export function RegistrationForm({ config }: { config: PublicTournamentConfig })
                   <div className="flex items-center gap-3">
                     <WalletCards className="h-5 w-5 shrink-0 text-trophy-400" />
                     <div>
-                      <h4 className="font-display font-bold uppercase tracking-wide text-white">Payment Claim</h4>
-                      <p className="text-xs text-slate-400">Submitted for organizer verification</p>
+                      <h4 className="font-display font-bold uppercase tracking-wide text-white">{t('Payment Claim')}</h4>
+                      <p className="text-xs text-slate-400">{t('Submitted for organizer verification')}</p>
                     </div>
                   </div>
                   <span className="shrink-0 rounded border border-amber-400/30 bg-amber-400/10 px-2 py-1 text-[10px] font-bold uppercase tracking-wide text-amber-300">
-                    Pending
+                    {t('PENDING')}
                   </span>
                 </div>
 
                 <dl className="grid grid-cols-2 gap-3 text-sm">
                   <div>
-                    <dt className="text-xs uppercase tracking-wide text-slate-400">Wallet</dt>
+                    <dt className="text-xs uppercase tracking-wide text-slate-400">{t('Wallet')}</dt>
                     <dd className="mt-1 font-semibold text-slate-100">{receipt.paymentMethod || '—'}</dd>
                   </div>
                   <div>
-                    <dt className="text-xs uppercase tracking-wide text-slate-400">Amount</dt>
+                    <dt className="text-xs uppercase tracking-wide text-slate-400">{t('Amount')}</dt>
                     <dd className="mt-1 font-semibold text-slate-100">{receipt.amount} BDT</dd>
                   </div>
                   <div>
-                    <dt className="text-xs uppercase tracking-wide text-slate-400">Sender Phone</dt>
+                    <dt className="text-xs uppercase tracking-wide text-slate-400">{t('Sender Phone')}</dt>
                     <dd className="mt-1 break-words font-mono text-slate-200">{receipt.senderPhone || '—'}</dd>
                   </div>
                   <div>
-                    <dt className="text-xs uppercase tracking-wide text-slate-400">Transaction ID</dt>
+                    <dt className="text-xs uppercase tracking-wide text-slate-400">{t('Transaction ID')}</dt>
                     <dd className="mt-1 break-all font-mono text-slate-200">{receipt.transactionId || '—'}</dd>
                   </div>
                 </dl>
 
                 <div className="flex items-start gap-2 border-t border-slate-800 pt-3 text-xs leading-relaxed text-slate-400">
                   <Clock3 className="mt-0.5 h-4 w-4 shrink-0 text-amber-300" />
-                  <p>Your payment claim is not approved yet. Room credentials stay locked until an organizer approves payment and the release time arrives.</p>
+                  <p>{t('Your payment claim is not approved yet. Room credentials stay locked until an organizer approves payment and the release time arrives.')}</p>
                 </div>
               </section>
             </div>

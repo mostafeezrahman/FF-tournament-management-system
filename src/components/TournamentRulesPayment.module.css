@@ -12,6 +12,22 @@
   font-family: var(--font-space-grotesk), sans-serif;
 }
 
+:global(body[data-language='bn']) .rulesSection {
+  font-family: 'Noto Sans Bengali', 'Hind Siliguri', 'Nirmala UI', 'Vrinda', sans-serif;
+}
+
+:global(body[data-language='bn']) .rulesSubline,
+:global(body[data-language='bn']) .rulePill,
+:global(body[data-language='bn']) .ruleSeverity,
+:global(body[data-language='bn']) .ruleText,
+:global(body[data-language='bn']) .emptyState,
+:global(body[data-language='bn']) .supportIntro,
+:global(body[data-language='bn']) .supportStatus {
+  font-family: 'Noto Sans Bengali', 'Hind Siliguri', 'Nirmala UI', 'Vrinda', sans-serif;
+  letter-spacing: normal;
+  line-height: 1.6;
+}
+
 .rulesHud {
   position: absolute;
   top: 0;

@@ -24,6 +24,13 @@
   box-shadow: 0 26px 80px -40px rgba(225, 29, 56, 0.35);
 }
 
+:global(body[data-language='bn']) .page {
+  --pay-mono: 'Noto Sans Bengali', 'Hind Siliguri', 'Nirmala UI', 'Vrinda', sans-serif;
+  --pay-display: 'Noto Sans Bengali', 'Hind Siliguri', 'Nirmala UI', 'Vrinda', sans-serif;
+  font-family: 'Noto Sans Bengali', 'Hind Siliguri', 'Nirmala UI', 'Vrinda', sans-serif;
+  line-height: 1.6;
+}
+
 .page::before {
   position: absolute;
   z-index: 0;

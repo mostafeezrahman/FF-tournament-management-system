@@ -1,5 +1,5 @@
 export type GameMode = 'SOLO' | 'DUO' | 'SQUAD';
-export type RegistrationState = 'OPEN' | 'CLOSED';
+export type RegistrationState = 'OPEN' | 'CLOSED' | 'SETUP';
 export type PaymentMethod = 'BKASH' | 'NAGAD';
 export type PaymentStatus = 'PENDING' | 'APPROVED' | 'REJECTED';
 
@@ -36,8 +36,11 @@ export interface PublicTournamentConfig {
   nagadNumber: string;
   paymentInstructions: string;
   rulesText: string;
+  rulesTextBn?: string;
   contactInfo: string;
   announcement: string;
+  announcementBn?: string;
+  paymentInstructionsBn?: string;
   heroBannerUrl: string;
   eventLogoUrl: string;
 }

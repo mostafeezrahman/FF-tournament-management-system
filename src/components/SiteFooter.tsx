@@ -12,6 +12,8 @@ import type {
 import type { GameMode, PublicTournamentConfig } from '@/lib/types';
 import { getSupportLinks, SupportIcon } from './TournamentRulesPayment';
 import styles from './SiteFooter.module.css';
+import { translate } from '@/lib/i18n';
+import { usePublicLocale } from './PublicLocaleProvider';
 
 type Props = {
   config: PublicTournamentConfig;
@@ -45,6 +47,8 @@ function getFeeLabel(config: PublicTournamentConfig): string | undefined {
 }
 
 export function SiteFooter({ config }: Props) {
+  const { locale } = usePublicLocale();
+  const t = (text: string, values?: Record<string, string | number>) => translate(locale, text, values);
   const footerRef = useRef<HTMLElement>(null);
   const pointerFrame = useRef<number | null>(null);
   const pendingPosition = useRef<PointerPosition | null>(null);
@@ -56,10 +60,10 @@ export function SiteFooter({ config }: Props) {
   const feeLabel = getFeeLabel(config);
   const socialLinks = getSupportLinks(config.contactInfo).filter((link) => link.kind !== 'generic');
   const infoRows = [
-    config.prizePool.trim() ? { label: 'Prize Pool', value: config.prizePool.trim() } : null,
-    feeLabel ? { label: 'Entry Fee', value: feeLabel } : null,
+    config.prizePool.trim() ? { label: t('Prize Pool'), value: config.prizePool.trim() } : null,
+    feeLabel ? { label: t('Entry Fee'), value: feeLabel } : null,
     config.enabledModes.length
-      ? { label: 'Format', value: config.enabledModes.join(' / ') }
+      ? { label: t('Format'), value: config.enabledModes.join(' / ') }
       : null,
   ].filter((row): row is { label: string; value: string } => row !== null);
 
@@ -164,7 +168,7 @@ export function SiteFooter({ config }: Props) {
     <footer
       ref={footerRef}
       className={styles.footer}
-      aria-label="Tournament footer"
+      aria-label={t('Tournament footer')}
       onPointerMove={handlePointerMove}
     >
       <div className={styles.footerContent}>
@@ -186,7 +190,7 @@ export function SiteFooter({ config }: Props) {
             {config.tournamentName.trim() && (
               <p className={styles.eventName}>{config.tournamentName}</p>
             )}
-            <nav aria-label="Footer navigation">
+            <nav aria-label={t('Footer navigation')}>
               <ul className={styles.navigationList}>
                 {navigation.map((item) => (
                   <li
@@ -204,7 +208,7 @@ export function SiteFooter({ config }: Props) {
                     >
                       <span className={styles.navigationArrow} aria-hidden="true">↗</span>
                       <span className={styles.navigationIndex}>{item.id}</span>
-                      <span>{item.label}</span>
+                      <span>{t(item.label)}</span>
                     </Link>
                   </li>
                 ))}
@@ -212,7 +216,7 @@ export function SiteFooter({ config }: Props) {
             </nav>
           </div>
 
-          <aside className={styles.infoColumn} aria-label="Tournament information and social links">
+          <aside className={styles.infoColumn} aria-label={t('Tournament information and social links')}>
             <div className={styles.infoRows}>
               {infoRows.map((row) => (
                 <div className={styles.infoRow} key={row.label}>
@@ -240,8 +244,8 @@ export function SiteFooter({ config }: Props) {
                     key={link.id}
                     target="_blank"
                     rel="noopener noreferrer"
-                    aria-label={link.label}
-                    title={link.label}
+                    aria-label={t(link.label)}
+                    title={t(link.label)}
                     onPointerEnter={handleLinkPointerEnter}
                     onPointerLeave={handleLinkPointerLeave}
                     onFocus={handleLinkFocus}
@@ -253,8 +257,8 @@ export function SiteFooter({ config }: Props) {
                   <div
                     className={className}
                     key={link.id}
-                    aria-label={`${link.label} destination is not configured`}
-                    title={`${link.label} destination is not configured`}
+                    aria-label={t('{label} destination is not configured', { label: link.label })}
+                    title={t('{label} destination is not configured', { label: link.label })}
                     aria-disabled="true"
                     onPointerEnter={handleLinkPointerEnter}
                     onPointerLeave={handleLinkPointerLeave}
@@ -277,8 +281,8 @@ export function SiteFooter({ config }: Props) {
             className={styles.backToTop}
             type="button"
             onClick={handleBackToTop}
-            aria-label="Back to top"
-            title="Back to top"
+            aria-label={t('Back to top')}
+            title={t('Back to top')}
           >
             <ArrowUp aria-hidden="true" />
           </button>

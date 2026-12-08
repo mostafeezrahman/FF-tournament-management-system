@@ -1,14 +1,17 @@
 import Image from 'next/image';
 import Link from 'next/link';
 import { ShieldCheck } from 'lucide-react';
+import { translate, type Locale } from '@/lib/i18n';
+import { LanguageSwitcher } from './LanguageSwitcher';
 
 interface NavbarProps {
   tournamentName?: string;
   eventLogoUrl?: string;
   overlay?: boolean;
+  locale?: Locale;
 }
 
-export function Navbar({ tournamentName, eventLogoUrl, overlay = false }: NavbarProps) {
+export function Navbar({ tournamentName, eventLogoUrl, overlay = false, locale = 'en' }: NavbarProps) {
   const customLogo = !overlay && eventLogoUrl ? eventLogoUrl : null;
 
   return (
@@ -50,7 +53,7 @@ export function Navbar({ tournamentName, eventLogoUrl, overlay = false }: Navbar
           )}
         </Link>
 
-        <nav aria-label="Primary Navigation" className="flex items-center gap-1.5 sm:gap-4 shrink-0">
+        <nav aria-label={translate(locale, 'Primary Navigation')} className="flex items-center gap-1.5 sm:gap-4 shrink-0">
           <Link
             href="/register"
             className={`inline-flex min-h-11 items-center text-[11px] sm:text-sm font-semibold uppercase tracking-wider px-2 sm:px-2.5 transition-colors ${
@@ -59,7 +62,7 @@ export function Navbar({ tournamentName, eventLogoUrl, overlay = false }: Navbar
                 : 'text-slate-300 hover:text-volt-400'
             }`}
           >
-            Register & Status
+            {translate(locale, 'Register & Status')}
           </Link>
           <Link
             href="/manager/login"
@@ -70,8 +73,9 @@ export function Navbar({ tournamentName, eventLogoUrl, overlay = false }: Navbar
             }`}
           >
             <ShieldCheck className="h-4 w-4" />
-            <span className="hidden sm:inline">Control Room</span>
+            <span className="hidden sm:inline">{translate(locale, 'Control Room')}</span>
           </Link>
+          <LanguageSwitcher />
         </nav>
       </div>
     </header>

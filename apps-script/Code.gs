@@ -213,6 +213,10 @@ function doGet() {
 function handlePublicGetConfig_() {
   const cfg = getConfigMap_();
   const counts = getSlotCounts_();
+  const registrationStatus = String(cfg.registration_status || 'OPEN').trim().toUpperCase();
+  const safeRegistrationStatus = ['OPEN', 'CLOSED', 'SETUP'].includes(registrationStatus)
+    ? registrationStatus
+    : 'SETUP';
 
   return {
     ok: true,
@@ -220,7 +224,7 @@ function handlePublicGetConfig_() {
       tournamentName: cfg.tournament_name || 'Baliadangi BOOYAH Cup R1',
       organizerName: cfg.organizer_name || '',
       description: cfg.description || '',
-      registrationStatus: String(cfg.registration_status || 'OPEN').trim().toUpperCase() === 'CLOSED' ? 'CLOSED' : 'OPEN',
+      registrationStatus: safeRegistrationStatus,
       tournamentStartIso: cfg.tournament_start_iso || '',
       enabledModes: (cfg.enabled_modes || '')
         .split(',')
@@ -241,9 +245,12 @@ function handlePublicGetConfig_() {
       bkashNumber: cfg.bkash_number || '',
       nagadNumber: cfg.nagad_number || '',
       paymentInstructions: cfg.payment_instructions || '',
+      paymentInstructionsBn: cfg.payment_instructions_bn || '',
       rulesText: cfg.rules_text || '',
+      rulesTextBn: cfg.rules_text_bn || '',
       contactInfo: cfg.contact_info || '',
       announcement: cfg.announcement || '',
+      announcementBn: cfg.announcement_bn || '',
       heroBannerUrl: cfg.hero_banner_url || '',
       eventLogoUrl: cfg.event_logo_url || '',
     },
@@ -746,9 +753,12 @@ function handleManagerUpdateConfig_(sessionToken, payload) {
     'bkash_number',
     'nagad_number',
     'payment_instructions',
+    'payment_instructions_bn',
     'rules_text',
+    'rules_text_bn',
     'contact_info',
     'announcement',
+    'announcement_bn',
     'hero_banner_url',
     'event_logo_url',
   ];

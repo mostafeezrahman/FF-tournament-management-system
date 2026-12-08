@@ -6,9 +6,12 @@ import { useState } from 'react';
 import type { PublicTournamentConfig } from '@/lib/types';
 import { normalizeBdPhone } from '@/lib/validation';
 import styles from './TournamentRulesPayment.module.css';
+import { translate } from '@/lib/i18n';
+import { usePublicLocale } from './PublicLocaleProvider';
 
 type Props = {
   config: PublicTournamentConfig;
+  locale?: 'en' | 'bn';
 };
 
 type Severity = 'must' | 'warn' | 'info';
@@ -185,7 +188,9 @@ export function SupportIcon({ kind }: { kind: SupportKind }) {
 }
 
 export function TournamentRulesPayment({ config }: Props) {
-  const rules = splitRules(config.rulesText);
+  const { locale } = usePublicLocale();
+  const t = (text: string, values?: Record<string, string | number>) => translate(locale, text, values);
+  const rules = splitRules(locale === 'bn' ? config.rulesTextBn || config.rulesText : config.rulesText);
   const [showAllRules, setShowAllRules] = useState(false);
 
   return (
@@ -204,21 +209,21 @@ export function TournamentRulesPayment({ config }: Props) {
             Tournament rules
           </h2>
           <p className={styles.rulesSubline}>
-            Read before you drop <span>/</span> Play fair <span>/</span> Fight hard
+            {t('Read before you drop ')}<span>/</span> {t('Play fair ')}<span>/</span> {t('Fight hard')}
           </p>
           <div className={styles.rulePill}>
-            {rules.length} {rules.length === 1 ? 'rule' : 'rules'}
+            {rules.length} {t(rules.length === 1 ? 'rule' : 'rules')}
           </div>
         </header>
 
         {rules.length === 0 ? (
-          <div className={styles.emptyState}>No rules published yet.</div>
+          <div className={styles.emptyState}>{t('No rules published yet.')}</div>
         ) : (
           <>
             <ol className={styles.rulesGrid}>
               {rules.slice(0, showAllRules ? rules.length : 6).map((rule, index) => {
                 const severity = getSeverity(rule);
-                const tag = severity === 'must' ? 'Must' : severity === 'warn' ? 'Warn' : 'Info';
+                const tag = t(severity === 'must' ? 'Must' : severity === 'warn' ? 'Warn' : 'Info');
                 return (
                   <li
                     key={`${index}-${rule}`}
@@ -242,7 +247,7 @@ export function TournamentRulesPayment({ config }: Props) {
                 onClick={() => setShowAllRules((shown) => !shown)}
                 aria-expanded={showAllRules}
               >
-                {showAllRules ? 'Show fewer rules' : `Show all ${rules.length} rules`}
+                {showAllRules ? t('Show fewer rules') : t('Show all {count} rules', { count: rules.length })}
               </button>
             )}
           </>
@@ -253,6 +258,8 @@ export function TournamentRulesPayment({ config }: Props) {
 }
 
 export function TournamentSupport({ config }: Props) {
+  const { locale } = usePublicLocale();
+  const t = (text: string) => translate(locale, text);
   const supportLinks = getSupportLinks(config.contactInfo);
   const logoDescription = config.organizerName ? `${config.organizerName} logo` : '';
 
@@ -272,7 +279,7 @@ export function TournamentSupport({ config }: Props) {
           Need help?
         </h2>
         <p className={styles.supportIntro}>
-          Payment stuck or room code missing? Message the organizers and include your private team code.
+          {t('Payment stuck or room code missing? Message the organizers and include your private team code.')}
         </p>
 
         {supportLinks.length > 0 ? (
@@ -313,7 +320,7 @@ export function TournamentSupport({ config }: Props) {
 
         <p className={styles.supportStatus} role="status" aria-live="polite">
           <span className={styles.onlineDot} aria-hidden="true" />
-          Organizers are online
+          {t('Organizers are online')}
         </p>
       </div>
     </section>
