@@ -30,6 +30,7 @@
 .cover { position: relative; min-height: 148px; overflow: hidden; isolation: isolate; background: linear-gradient(135deg, #c9142a, #721421 60%, #170b10); }
 .cover::after { position: absolute; z-index: 1; inset: 0; background: linear-gradient(180deg, #08030625, #09050899); content: ''; pointer-events: none; }
 .coverImage { z-index: 0; object-fit: cover; transition: transform .4s ease; }
+.coverEmbed { position: absolute; z-index: 0; top: 0; left: 50%; width: max(100%, 500px); height: 520px; border: 0; transform: translateX(-50%); pointer-events: none; }
 .card:hover .coverImage,.featured:hover .coverImage { transform: scale(1.04); }
 .cover[data-category='live'] { background: linear-gradient(135deg, #078744, #06442e); }
 .cover[data-category='schedule'] { background: linear-gradient(135deg, #087f99, #153948); }
@@ -63,6 +64,7 @@
 .detailLayout { display: grid; grid-template-columns: minmax(0,1.2fr) minmax(280px,.8fr); min-height: 380px; }
 .detailMedia { position: relative; display: grid; min-height: 380px; place-items: center; overflow: hidden; background: #080608; color: #a99ca1; font-size: 12px; text-align: center; }
 .detailImage { width: 100% !important; height: 100% !important; object-fit: contain; }
+.detailEmbed { width: 100%; height: 100%; min-height: 380px; border: 0; background: #080608; }
 .detailBody { display: flex; flex-direction: column; align-items: flex-start; justify-content: center; gap: 12px; min-width: 0; padding: clamp(20px,4vw,38px); }
 .detailBody h2 { margin: 0; color: var(--ember); font: 400 clamp(28px,4vw,44px)/1 var(--font-booyah),var(--font-space-grotesk),sans-serif; text-transform: uppercase; overflow-wrap: anywhere; }
 .detailBody p { margin: 0; color: #d3c5c9; font-size: 14px; line-height: 1.7; overflow-wrap: anywhere; }

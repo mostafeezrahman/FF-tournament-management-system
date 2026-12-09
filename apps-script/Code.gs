@@ -1102,7 +1102,8 @@ function findFacebookOgImage_(sourceUrl) {
   return candidates[0] || '';
 }
 
-function fetchNewsImageData_(rawImageUrl) {
+function fetchNewsImageData_(rawImageUrl, previewDepth) {
+  previewDepth = Number(previewDepth || 0);
   if (!isAllowedNewsImageUrl_(rawImageUrl, false)) return null;
   let imageUrl = String(rawImageUrl);
   const isFacebookLookaside = /^https:\/\/lookaside\.fbsbx\.com\/lookaside\/crawler\/media(?:[/?#]|$)/i.test(imageUrl);
@@ -1121,7 +1122,28 @@ function fetchNewsImageData_(rawImageUrl) {
   });
   if (response.getResponseCode() < 200 || response.getResponseCode() >= 300) return null;
   const mimeType = String(response.getHeaders()['Content-Type'] || response.getBlob().getContentType() || '').split(';')[0].toLowerCase();
-  if (!/^image\/(avif|gif|jpeg|png|webp)$/.test(mimeType)) return null;
+  if (!/^image\/(avif|gif|jpeg|png|webp)$/.test(mimeType)) {
+    if (isFacebookLookaside && previewDepth < 1 && mimeType.indexOf('text/html') === 0) {
+      const html = response.getContentText().slice(0, 1500000);
+      const tags = html.match(/<meta\b[^>]*>/gi) || [];
+      const candidates = [];
+      for (let i = 0; i < tags.length; i++) {
+        const tag = tags[i];
+        const property = tag.match(/\b(?:property|name)\s*=\s*(["'])(.*?)\1/i);
+        if (!property || !['og:image', 'og:image:secure_url', 'twitter:image'].includes(property[2].toLowerCase())) continue;
+        const content = tag.match(/\bcontent\s*=\s*(["'])(.*?)\1/i);
+        if (!content) continue;
+        const candidate = content[2].replace(/&amp;/g, '&').trim();
+        if (candidate !== imageUrl && isAllowedNewsImageUrl_(candidate, false)) candidates.push(candidate);
+      }
+      candidates.sort(function (a, b) {
+        const score = function (value) { return /(^|\.)fbcdn\.net\//i.test(value) ? 0 : 1; };
+        return score(a) - score(b);
+      });
+      if (candidates.length) return fetchNewsImageData_(candidates[0], previewDepth + 1);
+    }
+    return null;
+  }
   const bytes = response.getContent();
   if (!bytes || bytes.length > 4 * 1024 * 1024) return null;
   return { mimeType: mimeType, base64: Utilities.base64Encode(bytes) };

@@ -41,6 +41,30 @@ function detailImageSource(url: string, sourceUrl = '', postId = '') {
     return `/api/public/news/image?${imageUrl ? `url=${encodeURIComponent(imageUrl.href)}&` : ''}${sourceUrl ? `source=${encodeURIComponent(sourceUrl)}&` : ''}${postId ? `postId=${encodeURIComponent(postId)}` : ''}`;
   } catch { return postId ? `/api/public/news/image?${sourceUrl ? `source=${encodeURIComponent(sourceUrl)}&` : ''}postId=${encodeURIComponent(postId)}` : ''; }
 }
+function facebookEmbedSource(url: string, width = 500) {
+  try {
+    const post = new URL(url);
+    if (post.protocol !== 'https:' || !/(^|\.)facebook\.com$|(^|\.)fb\.com$/i.test(post.hostname)) return '';
+    const embed = new URL('https://www.facebook.com/plugins/post.php');
+    embed.searchParams.set('href', post.href);
+    embed.searchParams.set('show_text', 'false');
+    embed.searchParams.set('width', String(width));
+    return embed.href;
+  } catch { return ''; }
+}
+function FacebookPostEmbed({ url, large = false }: { url: string; large?: boolean }) {
+  const src = facebookEmbedSource(url, large ? 700 : 500);
+  if (!src) return null;
+  return <iframe
+    src={src}
+    title="Facebook post image"
+    loading="lazy"
+    referrerPolicy="strict-origin-when-cross-origin"
+    allow="autoplay; clipboard-write; encrypted-media; picture-in-picture; web-share"
+    allowFullScreen
+    className={large ? styles.detailEmbed : styles.coverEmbed}
+  />;
+}
 function localizedPostText(post: NewsPost, locale: Locale) {
   return {
     title: locale === 'bn' ? post.titleBn?.trim() || post.title : post.title,
@@ -78,7 +102,7 @@ function PostCoverImage({ post, large }: { post: NewsPost; large: boolean }) {
   const [useDirectSource, setUseDirectSource] = useState(false);
   const [failed, setFailed] = useState(false);
   const proxiedSource = detailImageSource(post.image, post.url, post.id);
-  if (failed) return null;
+  if (failed) return <FacebookPostEmbed url={post.url} large={large} />;
   return <Image
     src={useDirectSource ? post.image : proxiedSource}
     alt=""
@@ -190,8 +214,10 @@ export function NewsFeed({ posts: initialPosts, managerPosts: initialManagerPost
       const json = await res.json();
       if (!json.ok) throw new Error(json.error || 'Preview unavailable.');
       if (postUrl.current.trim() !== url) return;
+      const resolvedUrl = typeof json.canonicalUrl === 'string' && json.canonicalUrl.startsWith('https://') ? json.canonicalUrl : url;
+      postUrl.current = resolvedUrl;
       const title = json.title || fallbackHeadline(url);
-      setForm((value) => ({ ...value, url, title: value.title || title, description: value.description || json.description || '', image: json.image || '' }));
+      setForm((value) => ({ ...value, url: resolvedUrl, title: value.title || title, description: value.description || json.description || '', image: json.image || '' }));
       setMessage(json.image ? 'Link title and image preview loaded.' : 'Link title loaded; the page did not provide a preview image.');
     } catch (error) {
       if (postUrl.current.trim() !== url) return;
@@ -250,7 +276,7 @@ export function NewsFeed({ posts: initialPosts, managerPosts: initialManagerPost
         <button className={styles.detailClose} type="button" aria-label={translate(locale, 'Close details')} onClick={() => setSelectedPost(null)}><X size={20} /></button>
         <div className={styles.detailLayout}>
           <div className={styles.detailMedia}>
-          {(selectedPost.image || selectedPost.url) && !detailImageFailed ? <Image src={detailImageDirect ? selectedPost.image : detailImageSource(selectedPost.image, selectedPost.url, selectedPost.id)} alt={localizedPostText(selectedPost, locale).title} fill sizes="(max-width: 760px) 100vw, 55vw" unoptimized className={styles.detailImage} onError={() => { if (!detailImageDirect && selectedPost.image && detailImageSource(selectedPost.image, selectedPost.url, selectedPost.id) !== selectedPost.image) setDetailImageDirect(true); else setDetailImageFailed(true); }} /> : <span>{translate(locale, selectedPost.image || selectedPost.url ? 'Preview image could not be loaded' : 'No preview image available')}</span>}
+          {(selectedPost.image || selectedPost.url) && !detailImageFailed ? <Image src={detailImageDirect ? selectedPost.image : detailImageSource(selectedPost.image, selectedPost.url, selectedPost.id)} alt={localizedPostText(selectedPost, locale).title} fill sizes="(max-width: 760px) 100vw, 55vw" unoptimized className={styles.detailImage} onError={() => { if (!detailImageDirect && selectedPost.image && detailImageSource(selectedPost.image, selectedPost.url, selectedPost.id) !== selectedPost.image) setDetailImageDirect(true); else setDetailImageFailed(true); }} /> : detailImageFailed && selectedPost ? <FacebookPostEmbed url={selectedPost.url} large /> : <span>{translate(locale, selectedPost.image || selectedPost.url ? 'Preview image could not be loaded' : 'No preview image available')}</span>}
           </div>
           <div className={styles.detailBody}>
             <div className={styles.meta}><span className={`${styles.category} ${styles[`cat${selectedPost.category}`]}`}>{translate(locale, selectedPost.category)}</span>{selectedPost.isNew && <span className={styles.newBadgeInline}>NEW</span>}</div>

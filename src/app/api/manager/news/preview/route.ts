@@ -107,7 +107,8 @@ export async function POST(request: NextRequest) {
     const title = getMeta(html, 'og:title') || html.match(/<title[^>]*>([\s\S]*?)<\/title>/i)?.[1]?.replace(/<[^>]+>/g, '').trim() || '';
     const description = getMeta(html, 'og:description') || getMeta(html, 'description');
     const imageUrl = getPreviewImage(html, current);
-    return NextResponse.json({ ok: true, title: title.slice(0, 120), description: description.slice(0, 140), image: imageUrl });
+    const canonicalUrl = startsOnFacebook && /(^|\.)facebook\.com$|(^|\.)fb\.com$/i.test(current.hostname) ? current.href : rawUrl;
+    return NextResponse.json({ ok: true, title: title.slice(0, 120), description: description.slice(0, 140), image: imageUrl, canonicalUrl });
   } catch (error) {
     return NextResponse.json({ ok: false, error: error instanceof Error ? error.message : 'Could not read a preview. Enter the details manually.' }, { status: 400 });
   }

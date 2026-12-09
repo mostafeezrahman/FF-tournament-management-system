@@ -69,7 +69,7 @@ function facebookImageFromHtml(html: string, baseUrl: URL) {
   })[0] || '';
 }
 
-async function downloadImage(rawUrl: string) {
+async function downloadImage(rawUrl: string, previewDepth = 0) {
   let current = new URL(rawUrl);
   const isFacebookLookaside = current.hostname === 'lookaside.fbsbx.com' && current.pathname.startsWith('/lookaside/crawler/media');
   if (isFacebookLookaside && current.searchParams.has('media_id')) current.searchParams.set('get_thumbnail', '1');
@@ -91,6 +91,11 @@ async function downloadImage(rawUrl: string) {
     current = new URL(location, current);
   }
   const contentType = response?.headers.get('content-type')?.split(';')[0].trim().toLowerCase() || '';
+  if (response?.ok && contentType.includes('text/html') && previewDepth < 1) {
+    const html = new TextDecoder().decode(await readLimited(response, MAX_PAGE_BYTES));
+    const redirectedImage = facebookImageFromHtml(html, current);
+    if (redirectedImage && new URL(redirectedImage).hostname !== current.hostname) return downloadImage(redirectedImage, previewDepth + 1);
+  }
   if (!response?.ok || !/^image\/(avif|gif|jpeg|png|webp)$/.test(contentType)) throw new Error('Source did not return a supported image.');
   const length = Number(response.headers.get('content-length') || 0);
   if (length > MAX_IMAGE_BYTES) throw new Error('Image is too large.');
