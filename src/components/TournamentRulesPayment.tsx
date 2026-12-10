@@ -205,8 +205,8 @@ export function TournamentRulesPayment({ config }: Props) {
 
       <div className={styles.rulesContent}>
         <header className={styles.rulesHeader}>
-          <h2 id="tournament-rules-heading" className={`${styles.rulesHeading} hero-victory-text`}>
-            {t('Tournament rules')}
+          <h2 id="tournament-rules-heading" className={`${styles.rulesHeading} hero-victory-text`} lang="en" translate="no">
+            TOURNAMENT RULES
           </h2>
           <p className={styles.rulesSubline}>
             {t('Read before you drop ')}<span>/</span> {t('Play fair ')}<span>/</span> {t('Fight hard')}

@@ -78,6 +78,9 @@ function setupTournamentSheets() {
       ['description', 'Community-run Free Fire Battle Royale & Clash Squad tournament. Fair play enforced.', now, 'SYSTEM_INIT'],
       ['registration_status', 'OPEN', now, 'SYSTEM_INIT'],
       ['tournament_start_iso', '2026-12-20T20:00:00+06:00', now, 'SYSTEM_INIT'],
+      ['tournament_end_iso', '', now, 'SYSTEM_INIT'],
+      ['tournament_start_event_id', 'bbc-match-start', now, 'SYSTEM_INIT'],
+      ['timeline_events', JSON.stringify(defaultTimelineEvents_('2026-12-20T20:00:00+06:00')), now, 'SYSTEM_INIT'],
       ['enabled_modes', 'SOLO,DUO,SQUAD', now, 'SYSTEM_INIT'],
       ['entry_fee_solo', '100', now, 'SYSTEM_INIT'],
       ['entry_fee_duo', '200', now, 'SYSTEM_INIT'],
@@ -98,20 +101,67 @@ function setupTournamentSheets() {
     cfgSheet.getRange(2, 1, defaults.length, 4).setValues(defaults);
   } else {
     const values = cfgSheet.getRange(1, 1, cfgSheet.getLastRow(), 2).getValues();
+    const existingKeys = {};
     for (let i = 1; i < values.length; i++) {
+      existingKeys[String(values[i][0] || '').trim()] = true;
       if (String(values[i][0]).trim() === 'registration_status') {
         cfgSheet.getRange(i + 1, 2).setValue('OPEN');
         cfgSheet.getRange(i + 1, 3).setValue(now);
         cfgSheet.getRange(i + 1, 4).setValue('SYSTEM_INIT');
-        break;
       }
     }
+    const timelineDefaults = [
+      ['tournament_start_event_id', 'bbc-match-start', now, 'SYSTEM_INIT'],
+      ['timeline_events', JSON.stringify(defaultTimelineEvents_(getConfigMap_().tournament_start_iso || '2026-12-20T20:00:00+06:00')), now, 'SYSTEM_INIT'],
+    ].filter((row) => !existingKeys[row[0]]);
+    if (timelineDefaults.length) cfgSheet.getRange(cfgSheet.getLastRow() + 1, 1, timelineDefaults.length, 4).setValues(timelineDefaults);
   }
 
   const roomSheet = ss.getSheetByName(SHEET_NAMES.ROOM);
   if (roomSheet.getLastRow() < 2) {
     roomSheet.getRange(2, 1, 1, 5).setValues([['', '', '2026-12-20T19:45:00+06:00', now, 'SYSTEM_INIT']]);
   }
+}
+
+/**
+ * Migration / seed helper.
+ * Run this once from the Apps Script editor after deploying the timeline update:
+ *   Apps Script editor > select "seedTimelineEvents" > Run
+ *
+ * It is intentionally non-destructive: existing timeline events are never overwritten.
+ * setupTournamentSheets() also creates the same two config rows when they are missing.
+ */
+function seedTimelineEvents() {
+  const map = getConfigMap_();
+  const existing = normalizeTimelineEvents_(map.timeline_events);
+  if (existing.length > 0) {
+    Logger.log('Timeline already contains ' + existing.length + ' event(s). Nothing was changed.');
+    return;
+  }
+
+  const fallbackStart = map.tournament_start_iso || '2026-12-20T20:00:00+06:00';
+  const events = defaultTimelineEvents_(fallbackStart);
+  setConfigValue_('timeline_events', JSON.stringify(events), 'SEED_SCRIPT');
+  if (!String(map.tournament_start_event_id || '').trim()) {
+    setConfigValue_('tournament_start_event_id', 'bbc-match-start', 'SEED_SCRIPT');
+  }
+  if (!String(map.tournament_end_iso || '').trim()) {
+    setConfigValue_('tournament_end_iso', '', 'SEED_SCRIPT');
+  }
+  Logger.log('Seeded ' + events.length + ' timeline events.');
+}
+
+function setConfigValue_(key, value, manager) {
+  const sheet = SpreadsheetApp.getActiveSpreadsheet().getSheetByName(SHEET_NAMES.CONFIG);
+  const rows = sheet.getDataRange().getValues();
+  const now = new Date().toISOString();
+  for (let i = 1; i < rows.length; i++) {
+    if (String(rows[i][0]).trim() === key) {
+      sheet.getRange(i + 1, 2, 1, 3).setValues([[value, now, manager || 'SYSTEM']]);
+      return;
+    }
+  }
+  sheet.appendRow([key, value, now, manager || 'SYSTEM']);
 }
 
 function createManagerAccount(email, plainPassword, role) {
@@ -229,7 +279,9 @@ function handlePublicGetConfig_() {
       organizerName: cfg.organizer_name || '',
       description: cfg.description || '',
       registrationStatus: safeRegistrationStatus,
-      tournamentStartIso: cfg.tournament_start_iso || '',
+      tournamentStartIso: getTimelineTournamentStart_(cfg),
+      tournamentEndIso: cfg.tournament_end_iso || '',
+      timelineEvents: normalizeTimelineEvents_(cfg.timeline_events).filter((event) => event.isVisible).sort((a, b) => a.sortOrder - b.sortOrder),
       enabledModes: (cfg.enabled_modes || '')
         .split(',')
         .map((m) => m.trim().toUpperCase())
@@ -749,6 +801,9 @@ function handleManagerUpdateConfig_(sessionToken, payload) {
     'description',
     'registration_status',
     'tournament_start_iso',
+    'tournament_end_iso',
+    'tournament_start_event_id',
+    'timeline_events',
     'enabled_modes',
     'entry_fee_solo',
     'entry_fee_duo',
@@ -785,6 +840,22 @@ function handleManagerUpdateConfig_(sessionToken, payload) {
       throw userError_('Registration status must be OPEN or CLOSED.');
     }
     updates.registration_status = status;
+  }
+
+  ['tournament_start_iso', 'tournament_end_iso'].forEach((key) => {
+    if (Object.prototype.hasOwnProperty.call(updates, key)) {
+      const value = String(updates[key] || '').trim();
+      if (value && isNaN(Date.parse(value))) throw userError_('Tournament dates must be valid date and time values.');
+    }
+  });
+  if (Object.prototype.hasOwnProperty.call(updates, 'timeline_events')) {
+    updates.timeline_events = JSON.stringify(normalizeTimelineEvents_(updates.timeline_events, true));
+    if (updates.timeline_events.length > 45000) throw userError_('Timeline is too large. Remove events or shorten descriptions.');
+  }
+  const startValue = String(updates.tournament_start_iso || '').trim();
+  const endValue = String(updates.tournament_end_iso || '').trim();
+  if (startValue && endValue && Date.parse(endValue) < Date.parse(startValue)) {
+    throw userError_('Tournament ending date must be after the starting date.');
   }
 
   const rowMap = {};
@@ -988,6 +1059,79 @@ function getConfigMap_() {
   map.bkash_number = normalizeWalletNumber_(map.bkash_number || '');
   map.nagad_number = normalizeWalletNumber_(map.nagad_number || '');
   return map;
+}
+
+function defaultTimelineEvents_(matchStartIso) {
+  let matchMs = Date.parse(matchStartIso || '');
+  if (isNaN(matchMs)) matchMs = Date.now() + 7 * 24 * 60 * 60 * 1000;
+  const now = new Date().toISOString();
+  const defaults = [
+    ['Registration Opens', 'Team registration becomes available.', -14 * 24, 'registration'],
+    ['Registration Closes', 'Complete your team registration before this deadline.', -24, 'registration'],
+    ['Payment Verification Deadline', 'Submit your payment details for organizer verification.', -12, 'payment'],
+    ['Team Roster and Sub Player Lock', 'Finalize your roster and substitute player.', -6, 'team'],
+    ['Room ID & Password Release', 'Approved teams can check their room credentials.', -0.25, 'team'],
+    ['Check-in / Join Room Before Match', 'Join the room and complete check-in.', -1 / 6, 'match'],
+    ['Match Day: Tournament Starts', 'The tournament battle begins.', 0, 'match'],
+    ['Final Match: Tournament Ends', 'The final match concludes.', 2, 'match'],
+    ['Results & Winners Announced', 'Final standings and winners are published.', 3, 'results'],
+    ['Prize Payout', 'Tournament prizes are paid to the winners.', 24, 'results'],
+  ];
+  return defaults.map((item, index) => ({
+    id: index === 6 ? 'bbc-match-start' : `bbc-timeline-${index + 1}`,
+    title: item[0], description: item[1],
+    startAt: new Date(matchMs + Number(item[2]) * 60 * 60 * 1000 + 6 * 60 * 60 * 1000).toISOString().replace(/\.\d{3}Z$/, '+06:00'),
+    endAt: '', category: item[3], statusMode: 'auto', manualStatus: 'upcoming',
+    isVisible: true, sortOrder: index + 1, createdAt: now, updatedAt: now,
+  }));
+}
+
+function normalizeTimelineEvents_(raw, strict) {
+  let events;
+  try { events = Array.isArray(raw) ? raw : JSON.parse(String(raw || '[]')); }
+  catch (e) { if (strict) throw userError_('Timeline events must be valid JSON.'); return []; }
+  if (!Array.isArray(events) || events.length > 100) {
+    if (strict) throw userError_('Timeline supports up to 100 events.');
+    return [];
+  }
+  const categories = ['registration', 'payment', 'team', 'match', 'results', 'other'];
+  const statuses = ['done', 'live', 'upcoming', 'cancelled'];
+  const now = new Date().toISOString();
+  const normalized = [];
+  events.forEach((event, index) => {
+    const invalid = (message) => { if (strict) throw userError_(message); };
+    if (!event || typeof event !== 'object') { invalid('Each timeline event must be an object.'); return; }
+    const title = sanitizeText_(event.title, 100);
+    const startAt = String(event.startAt || '').trim();
+    const endAt = String(event.endAt || '').trim();
+    if (!title) { invalid('Every timeline event needs a title.'); return; }
+    if (!startAt || !Number.isFinite(Date.parse(startAt))) { invalid('Every timeline event needs a valid start date and time.'); return; }
+    if (endAt && (!Number.isFinite(Date.parse(endAt)) || Date.parse(endAt) <= Date.parse(startAt))) {
+      invalid('An event end time must be after its start time.'); return;
+    }
+    const category = String(event.category || 'other').toLowerCase();
+    const statusMode = String(event.statusMode || 'auto').toLowerCase();
+    const manualStatus = String(event.manualStatus || 'upcoming').toLowerCase();
+    if (!categories.includes(category) || !['auto', 'manual'].includes(statusMode) || !statuses.includes(manualStatus)) {
+      invalid('Timeline category or status is invalid.'); return;
+    }
+    const toDhakaIso = (value) => new Date(Date.parse(value) + 6 * 60 * 60 * 1000).toISOString().replace(/\.\d{3}Z$/, '+06:00');
+    normalized.push({
+      id: sanitizeText_(event.id, 64) || Utilities.getUuid(), title,
+      description: sanitizeText_(event.description, 180),
+      startAt: toDhakaIso(startAt), endAt: endAt ? toDhakaIso(endAt) : '', category,
+      statusMode, manualStatus, isVisible: event.isVisible !== false,
+      sortOrder: Number.isFinite(Number(event.sortOrder)) ? Number(event.sortOrder) : index + 1,
+      createdAt: String(event.createdAt || now), updatedAt: now,
+    });
+  });
+  return normalized;
+}
+
+function getTimelineTournamentStart_(cfg) {
+  const selectedId = String(cfg.tournament_start_event_id || '');
+  const selected = normalizeTimelineEvents_(cfg.timeline_events).find((event) => event.id === selectedId);
+  return selected ? selected.startAt : (cfg.tournament_start_iso || '');
 }
 
 function normalizeNewsPosts_(raw) {

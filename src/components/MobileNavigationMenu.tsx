@@ -2,11 +2,12 @@
 
 import { useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
-import { ClipboardList, Menu, Newspaper, ShieldCheck, X } from 'lucide-react';
+import { CalendarClock, ClipboardList, Menu, Newspaper, ShieldCheck, X } from 'lucide-react';
 import { translate, type Locale } from '@/lib/i18n';
 
 const links = [
   { href: '/news', label: 'News & Updates', Icon: Newspaper },
+  { href: '/timeline', label: 'Battle Timeline', Icon: CalendarClock },
   { href: '/register', label: 'Register & Status', Icon: ClipboardList },
   { href: '/manager/login', label: 'Control Room', Icon: ShieldCheck },
 ] as const;
@@ -32,7 +33,7 @@ export function MobileNavigationMenu({ locale, overlay }: { locale: Locale; over
   }, [open]);
 
   return (
-    <div className="relative sm:hidden" ref={menuRef}>
+    <div className="relative lg:hidden" ref={menuRef}>
       <button
         type="button"
         aria-label={translate(locale, open ? 'Close navigation menu' : 'Open navigation menu')}

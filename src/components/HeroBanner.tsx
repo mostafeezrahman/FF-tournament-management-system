@@ -1,5 +1,5 @@
 import Link from 'next/link';
-import { ArrowRight, Clock, Ticket, Trophy } from 'lucide-react';
+import { ArrowRight, CalendarClock, Clock, Ticket, Trophy } from 'lucide-react';
 import { PublicTournamentConfig } from '@/lib/types';
 import { CountdownTimer } from './CountdownTimer';
 import { HeroInteraction } from './hero/HeroInteraction';
@@ -103,6 +103,13 @@ export function HeroBanner({ config, locale = 'en' }: { config: PublicTournament
                 <ArrowRight className="w-4 h-4" />
               </Link>
             )}
+            <Link
+              href="/timeline"
+              className="w-full inline-flex items-center justify-center gap-2 border border-white/15 bg-black/40 px-4 py-2 font-mono text-[10px] font-bold uppercase tracking-[0.16em] text-zinc-300 transition-colors hover:border-[#ff3b4e]/60 hover:text-[#ff6b7a] focus:outline-none focus-visible:ring-2 focus-visible:ring-[#ff3b4e]"
+            >
+              <CalendarClock className="h-3.5 w-3.5" aria-hidden="true" />
+              {translate(locale, 'Battle Timeline')}
+            </Link>
           </div>
         </div>
       </div>
@@ -156,6 +163,13 @@ export function HeroBanner({ config, locale = 'en' }: { config: PublicTournament
           >
             {config.registrationStatus === 'OPEN' ? translate(locale, 'Join Tournament') : translate(locale, 'Register & Status')}
             <ArrowRight className="w-4 h-4" />
+          </Link>
+          <Link
+            href="/timeline"
+            className="w-full inline-flex items-center justify-center gap-2 border border-white/15 bg-black/40 px-4 py-2.5 font-mono text-[10px] font-bold uppercase tracking-[0.16em] text-zinc-300 transition-colors hover:border-[#ff3b4e]/60 hover:text-[#ff6b7a] focus:outline-none focus-visible:ring-2 focus-visible:ring-[#ff3b4e]"
+          >
+            <CalendarClock className="h-3.5 w-3.5" aria-hidden="true" />
+            {translate(locale, 'Battle Timeline')}
           </Link>
         </div>
       </div>

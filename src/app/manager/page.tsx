@@ -14,8 +14,10 @@ import {
   Users,
   Activity,
   Newspaper,
+  CalendarClock,
 } from 'lucide-react';
 import { NewsFeed } from '@/components/NewsFeed';
+import { TimelineManager } from '@/components/TimelineManager';
 import { normalizeTournamentName, normalizeWalletNumber, type NewsPost } from '@/lib/types';
 import { normalizeBdPhone } from '@/lib/validation';
 
@@ -61,11 +63,26 @@ function parseNewsPosts(raw?: string): NewsPost[] {
   }
 }
 
+function toDhakaDateTimeInput(value?: string) {
+  const date = value ? new Date(value) : null;
+  if (!date || Number.isNaN(date.getTime())) return '';
+  const parts = new Intl.DateTimeFormat('en-CA', {
+    timeZone: 'Asia/Dhaka', year: 'numeric', month: '2-digit', day: '2-digit',
+    hour: '2-digit', minute: '2-digit', hourCycle: 'h23',
+  }).formatToParts(date);
+  const part = (type: string) => parts.find((item) => item.type === type)?.value || '';
+  return `${part('year')}-${part('month')}-${part('day')}T${part('hour')}:${part('minute')}`;
+}
+
+function fromDhakaDateTimeInput(value?: string) {
+  return value ? `${value}:00+06:00` : '';
+}
+
 export default function ManagerDashboardPage() {
   const router = useRouter();
   const [data, setData] = useState<OverviewPayload | null>(null);
   const [loading, setLoading] = useState(true);
-  const [tab, setTab] = useState<'teams' | 'config' | 'room' | 'logs' | 'news'>('teams');
+  const [tab, setTab] = useState<'teams' | 'config' | 'room' | 'logs' | 'news' | 'timeline'>('teams');
   const [search, setSearch] = useState('');
   const [modeFilter, setModeFilter] = useState('ALL');
   const [statusFilter, setStatusFilter] = useState('ALL');
@@ -102,6 +119,8 @@ export default function ManagerDashboardPage() {
         setCfgForm({
           ...(json.data.config || {}),
           tournament_name: normalizeTournamentName(json.data.config?.tournament_name),
+          tournament_start_iso: toDhakaDateTimeInput(json.data.config?.tournament_start_iso),
+          tournament_end_iso: toDhakaDateTimeInput(json.data.config?.tournament_end_iso),
           bkash_number: normalizeWalletNumber(json.data.config?.bkash_number),
           nagad_number: normalizeWalletNumber(json.data.config?.nagad_number),
         });
@@ -165,8 +184,14 @@ export default function ManagerDashboardPage() {
       ...cfgForm,
       bkash_number: normalizeWalletNumber(cfgForm.bkash_number),
       nagad_number: normalizeWalletNumber(cfgForm.nagad_number),
+      tournament_start_iso: fromDhakaDateTimeInput(cfgForm.tournament_start_iso),
+      tournament_end_iso: fromDhakaDateTimeInput(cfgForm.tournament_end_iso),
     };
-    setCfgForm(updates);
+    setCfgForm({
+      ...cfgForm,
+      bkash_number: updates.bkash_number,
+      nagad_number: updates.nagad_number,
+    });
     try {
       const res = await fetch('/api/manager/config', {
         method: 'POST',
@@ -330,6 +355,7 @@ export default function ManagerDashboardPage() {
         <nav aria-label="Organizer sections" className="grid grid-cols-2 gap-2 border-b border-white/10 pb-4 sm:flex sm:flex-wrap">
           {[
             { id: 'teams', label: 'Teams & payments', icon: Users },
+            { id: 'timeline', label: 'Battle timeline', icon: CalendarClock },
             { id: 'room', label: 'Room setup', icon: KeyRound },
             { id: 'config', label: 'Event settings', icon: Settings },
             { id: 'logs', label: 'Activity log', icon: Activity },
@@ -610,6 +636,14 @@ export default function ManagerDashboardPage() {
           </div>
         )}
 
+        {tab === 'timeline' && (
+          <TimelineManager
+            rawEvents={data.config.timeline_events || '[]'}
+            selectedStartId={data.config.tournament_start_event_id || ''}
+            onSaved={loadOverview}
+          />
+        )}
+
         {tab === 'room' && (
           <form onSubmit={handleSaveRoom} className="max-w-xl bg-arena-900 border border-slate-800 rounded-lg p-6 space-y-4">
             <h2 className="font-display text-2xl uppercase font-bold text-white">
@@ -671,7 +705,8 @@ export default function ManagerDashboardPage() {
                 { key: 'tournament_name', label: 'Tournament Name' },
                 { key: 'organizer_name', label: 'Organizer Name' },
                 { key: 'registration_status', label: 'Registration Status (OPEN | CLOSED)' },
-                { key: 'tournament_start_iso', label: 'Match Start ISO (Asia/Dhaka +06:00)' },
+                { key: 'tournament_start_iso', label: 'Fallback Start Time (Timeline selection controls the hero countdown)' },
+                { key: 'tournament_end_iso', label: 'Tournament Ending Date & Time (Asia/Dhaka)' },
                 { key: 'enabled_modes', label: 'Enabled Modes (e.g., SOLO,DUO,SQUAD)' },
                 { key: 'prize_pool', label: 'Prize Pool Display Text' },
                 { key: 'entry_fee_solo', label: 'Solo Entry Fee (BDT)' },
@@ -686,7 +721,8 @@ export default function ManagerDashboardPage() {
                 <div key={field.key}>
                   <label className="block text-xs font-bold uppercase text-slate-300 mb-1">{field.label}</label>
                   <input
-                    type="text"
+                    type={field.key === 'tournament_start_iso' || field.key === 'tournament_end_iso' ? 'datetime-local' : 'text'}
+                    step={field.key === 'tournament_start_iso' || field.key === 'tournament_end_iso' ? 60 : undefined}
                     value={cfgForm[field.key] || ''}
                     onChange={(e) => setCfgForm({ ...cfgForm, [field.key]: e.target.value })}
                     className="w-full bg-arena-950 border border-slate-700 rounded px-3 py-2 text-sm text-white"

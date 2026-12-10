@@ -1,6 +1,6 @@
 import Image from 'next/image';
 import Link from 'next/link';
-import { ClipboardList, Newspaper, ShieldCheck } from 'lucide-react';
+import { CalendarClock, ClipboardList, Newspaper, ShieldCheck } from 'lucide-react';
 import { translate, type Locale } from '@/lib/i18n';
 import { LanguageSwitcher } from './LanguageSwitcher';
 import { MobileNavigationMenu } from './MobileNavigationMenu';
@@ -55,13 +55,20 @@ export function Navbar({ tournamentName, eventLogoUrl, overlay = false, locale =
         </Link>
 
         <div className="flex shrink-0 items-center gap-2 sm:gap-3">
-          <nav aria-label={translate(locale, 'Primary Navigation')} className="hidden items-center gap-2 sm:flex lg:gap-3">
+          <nav aria-label={translate(locale, 'Primary Navigation')} className="hidden items-center gap-1.5 lg:flex lg:gap-3">
             <Link
               href="/news"
               className={`inline-flex min-h-11 items-center gap-1.5 px-2.5 text-[11px] font-semibold uppercase tracking-wider transition-colors sm:text-xs lg:text-sm ${overlay ? 'text-zinc-200 hover:text-[#ff3b4e]' : 'text-slate-300 hover:text-volt-400'}`}
             >
               <Newspaper className="h-4 w-4" aria-hidden="true" />
               {translate(locale, 'News & Updates')}
+            </Link>
+            <Link
+              href="/timeline"
+              className={`inline-flex min-h-11 items-center gap-1.5 px-2.5 text-[11px] font-semibold uppercase tracking-wider transition-colors sm:text-xs lg:text-sm ${overlay ? 'text-zinc-200 hover:text-[#ff3b4e]' : 'text-slate-300 hover:text-volt-400'}`}
+            >
+              <CalendarClock className="h-4 w-4" aria-hidden="true" />
+              {translate(locale, 'Battle Timeline')}
             </Link>
             <Link
               href="/register"

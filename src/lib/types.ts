@@ -3,6 +3,23 @@ export type RegistrationState = 'OPEN' | 'CLOSED' | 'SETUP';
 export type PaymentMethod = 'BKASH' | 'NAGAD';
 export type PaymentStatus = 'PENDING' | 'APPROVED' | 'REJECTED';
 export type NewsCategory = 'Announcement' | 'Result' | 'Live';
+export type TimelineCategory = 'registration' | 'payment' | 'team' | 'match' | 'results' | 'other';
+export type TimelineStatus = 'done' | 'live' | 'upcoming' | 'cancelled';
+
+export interface TimelineEvent {
+  id: string;
+  title: string;
+  description: string;
+  startAt: string;
+  endAt?: string;
+  category: TimelineCategory;
+  statusMode: 'auto' | 'manual';
+  manualStatus: TimelineStatus;
+  isVisible: boolean;
+  sortOrder: number;
+  createdAt: string;
+  updatedAt: string;
+}
 
 export interface NewsPost {
   id: string;
@@ -45,6 +62,8 @@ export interface PublicTournamentConfig {
   description: string;
   registrationStatus: RegistrationState;
   tournamentStartIso: string;
+  tournamentEndIso: string;
+  timelineEvents?: TimelineEvent[];
   enabledModes: GameMode[];
   fees: Record<GameMode, number>;
   maxSlots: Record<GameMode, number>;

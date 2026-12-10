@@ -12,6 +12,7 @@ export const FALLBACK_PUBLIC_CONFIG: PublicTournamentConfig = {
   description: '',
   registrationStatus: 'OPEN',
   tournamentStartIso: '',
+  tournamentEndIso: '',
   enabledModes: ['SOLO', 'DUO', 'SQUAD'],
   fees: { SOLO: 100, DUO: 200, SQUAD: 400 },
   maxSlots: { SOLO: 48, DUO: 24, SQUAD: 12 },

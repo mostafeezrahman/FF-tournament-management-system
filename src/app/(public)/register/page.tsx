@@ -5,6 +5,7 @@ import { isBackendConfigured } from '@/lib/appsScript';
 import { getPublicConfigResponse } from '@/lib/publicConfig';
 import { normalizeTournamentName } from '@/lib/types';
 import { Navbar } from '@/components/Navbar';
+import { PaymentGuidelineVideo } from '@/components/PaymentGuidelineVideo';
 import { RegistrationForm } from '@/components/RegistrationForm';
 import { StatusLookup } from '@/components/StatusLookup';
 import { translate, type Locale } from '@/lib/i18n';
@@ -53,7 +54,10 @@ export default async function RegisterPage() {
               : 'This tournament is no longer accepting new teams. If you have already registered, use the team code and registered phone number below to check your status.')}</p>
           </div>
         ) : (
-          <RegistrationForm config={res.data} />
+          <>
+            <PaymentGuidelineVideo />
+            <RegistrationForm config={res.data} />
+          </>
         )}
 
         <StatusLookup />

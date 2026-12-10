@@ -5,7 +5,7 @@ import { translate, type Locale } from '@/lib/i18n';
 
 interface CountdownTimerProps {
   targetIso: string;
-  variant?: 'default' | 'crimson';
+  variant?: 'default' | 'crimson' | 'timeline';
   paused?: boolean;
   locale?: Locale;
 }
@@ -72,22 +72,41 @@ export function CountdownTimer({ targetIso, variant = 'default', paused = false,
   ];
 
   return (
-    <div aria-label="Tournament Countdown" className="grid grid-cols-4 gap-2 max-w-xs">
+    <div
+      aria-label="Tournament Countdown"
+      className={
+        variant === 'timeline'
+          ? 'grid w-full grid-cols-4 gap-1.5 sm:gap-2'
+          : 'grid grid-cols-4 gap-2 max-w-xs'
+      }
+    >
       {units.map((u) => (
         <div
           key={u.label}
           className={
-            variant === 'crimson'
-              ? 'bg-black/75 border border-red-500/35 rounded px-2 py-1.5 text-center'
-              : 'bg-arena-950/90 border border-red-500/25 rounded px-2.5 py-2 text-center'
+            variant === 'timeline'
+              ? 'relative overflow-hidden border border-amber-300/30 bg-[linear-gradient(180deg,rgba(251,191,36,0.09),rgba(0,0,0,0.66))] px-1.5 py-2 text-center shadow-[inset_0_1px_0_rgba(255,255,255,0.08)] sm:px-2.5 sm:py-2.5'
+              : variant === 'crimson'
+                ? 'bg-black/75 border border-red-500/35 rounded px-2 py-1.5 text-center'
+                : 'bg-arena-950/90 border border-red-500/25 rounded px-2.5 py-2 text-center'
           }
         >
-          <div className="font-display text-xl sm:text-2xl font-bold text-white tabular-nums">
+          <div
+            className={
+              variant === 'timeline'
+                ? 'font-display text-2xl font-bold tabular-nums text-white drop-shadow-[0_0_14px_rgba(251,191,36,0.28)] sm:text-3xl'
+                : 'font-display text-xl sm:text-2xl font-bold text-white tabular-nums'
+            }
+          >
             {u.value === undefined ? '--' : String(u.value).padStart(2, '0')}
           </div>
           <div
-            className={`text-[10px] font-semibold tracking-widest ${
-              variant === 'crimson' ? 'text-[#ff3b4e]' : 'text-volt-400'
+            className={`font-semibold tracking-widest ${
+              variant === 'timeline'
+                ? 'mt-0.5 font-mono text-[8px] text-trophy-400 sm:text-[9px]'
+                : variant === 'crimson'
+                  ? 'text-[10px] text-[#ff3b4e]'
+                  : 'text-[10px] text-volt-400'
             }`}
           >
             {u.label}
