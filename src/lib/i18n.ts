@@ -20,6 +20,7 @@ const bn: Record<string, string> = {
   'OPEN': 'চলছে', 'CLOSED': 'বন্ধ', 'SETUP': 'প্রস্তুতি চলছে',
   'Register & Status': 'নিবন্ধন ও স্ট্যাটাস',
   'Battle Timeline': 'ব্যাটল টাইমলাইন',
+  'Leaderboard': 'লিডারবোর্ড',
   'Control Room': 'কন্ট্রোল রুম',
   'Organizer Login': 'আয়োজক লগইন',
   'COMPETITIVE DIVISIONS': 'প্রতিযোগিতার বিভাগ',

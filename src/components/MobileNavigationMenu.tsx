@@ -2,12 +2,13 @@
 
 import { useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
-import { CalendarClock, ClipboardList, Menu, Newspaper, ShieldCheck, X } from 'lucide-react';
+import { CalendarClock, ClipboardList, Menu, Newspaper, ShieldCheck, Trophy, X } from 'lucide-react';
 import { translate, type Locale } from '@/lib/i18n';
 
 const links = [
   { href: '/news', label: 'News & Updates', Icon: Newspaper },
   { href: '/timeline', label: 'Battle Timeline', Icon: CalendarClock },
+  { href: '/leaderboard', label: 'Leaderboard', Icon: Trophy },
   { href: '/register', label: 'Register & Status', Icon: ClipboardList },
   { href: '/manager/login', label: 'Control Room', Icon: ShieldCheck },
 ] as const;

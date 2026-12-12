@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import Image from 'next/image';
+import Link from 'next/link';
 import {
   LogOut,
   Download,
@@ -15,6 +16,7 @@ import {
   Activity,
   Newspaper,
   CalendarClock,
+  Trophy,
 } from 'lucide-react';
 import { NewsFeed } from '@/components/NewsFeed';
 import { TimelineManager } from '@/components/TimelineManager';
@@ -379,6 +381,13 @@ export default function ManagerDashboardPage() {
               </button>
             );
           })}
+          <Link
+            href="/manager/leaderboard"
+            className="inline-flex min-h-12 min-w-0 items-center justify-center gap-2 rounded-xl border border-white/10 bg-white/[0.03] px-2 text-[11px] font-bold text-zinc-300 transition-colors hover:border-white/20 hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-volt-400 sm:px-4 sm:text-xs"
+          >
+            <Trophy className="h-4 w-4 shrink-0 text-volt-400" />
+            Leaderboard
+          </Link>
         </nav>
 
         {tab === 'news' && (

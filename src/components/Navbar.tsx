@@ -1,6 +1,6 @@
 import Image from 'next/image';
 import Link from 'next/link';
-import { CalendarClock, ClipboardList, Newspaper, ShieldCheck } from 'lucide-react';
+import { CalendarClock, ClipboardList, Newspaper, ShieldCheck, Trophy } from 'lucide-react';
 import { translate, type Locale } from '@/lib/i18n';
 import { LanguageSwitcher } from './LanguageSwitcher';
 import { MobileNavigationMenu } from './MobileNavigationMenu';
@@ -69,6 +69,13 @@ export function Navbar({ tournamentName, eventLogoUrl, overlay = false, locale =
             >
               <CalendarClock className="h-4 w-4" aria-hidden="true" />
               {translate(locale, 'Battle Timeline')}
+            </Link>
+            <Link
+              href="/leaderboard"
+              className={`inline-flex min-h-11 items-center gap-1.5 px-2.5 text-[11px] font-semibold uppercase tracking-wider transition-colors sm:text-xs lg:text-sm ${overlay ? 'text-zinc-200 hover:text-[#ff3b4e]' : 'text-slate-300 hover:text-volt-400'}`}
+            >
+              <Trophy className="h-4 w-4" aria-hidden="true" />
+              {translate(locale, 'Leaderboard')}
             </Link>
             <Link
               href="/register"

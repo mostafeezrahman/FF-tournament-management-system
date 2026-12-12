@@ -28,8 +28,9 @@ const navigation = [
   { id: '01', label: 'Home', href: '/', step: 0 },
   { id: '02', label: 'News & Updates', href: '/news', step: 1 },
   { id: '03', label: 'Battle Timeline', href: '/timeline', step: 2 },
-  { id: '04', label: 'Register & Status', href: '/register', step: 3 },
-  { id: '05', label: 'Organizer Login', href: '/manager/login', step: 4 },
+  { id: '04', label: 'Leaderboard', href: '/leaderboard', step: 3 },
+  { id: '05', label: 'Register & Status', href: '/register', step: 4 },
+  { id: '06', label: 'Organizer Login', href: '/manager/login', step: 5 },
 ] as const;
 
 function getFeeLabel(config: PublicTournamentConfig): string | undefined {

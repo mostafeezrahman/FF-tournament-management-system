@@ -167,6 +167,26 @@ body[data-language='bn'] .announcement-viewport p {
   animation: hero-reveal-up 0.75s cubic-bezier(0.22, 1, 0.36, 1) both;
 }
 
+@keyframes leaderboard-row-flash {
+  0% {
+    background-color: rgba(251, 191, 36, 0.2);
+    border-color: rgba(251, 191, 36, 0.5);
+  }
+  100% {
+    background-color: transparent;
+  }
+}
+
+.leaderboard-flash {
+  animation: leaderboard-row-flash 1.6s ease-out;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .leaderboard-flash {
+    animation: none;
+  }
+}
+
 .announcement-viewport {
   overflow: hidden;
   overscroll-behavior-x: contain;
