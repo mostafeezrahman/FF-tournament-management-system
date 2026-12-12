@@ -40,7 +40,7 @@ type LeaderboardViewProps = {
 
 const MODE_LABEL: Record<GameMode, string> = {
   SOLO: 'Solo',
-  DUO: 'Duo',
+  DUO: 'DUO',
   SQUAD: 'Squad',
 };
 
@@ -155,98 +155,204 @@ function ModeSwitcher({
   );
 }
 
-function Podium({ standings }: { standings: PublicLeaderboardStanding[] }) {
+function Podium({
+  standings,
+  tab,
+}: {
+  standings: PublicLeaderboardStanding[];
+  tab: ViewTab;
+}) {
   const [first, second, third] = standings;
+  const [selectedStanding, setSelectedStanding] = useState<PublicLeaderboardStanding | null>(null);
+
   const cards = [
     {
       standing: second,
-      place: 2,
-      order: 'order-2 md:order-1',
-      shell: 'from-zinc-300/15 via-zinc-500/5 to-transparent border-zinc-300/30',
+      place: 2 as const,
+      order: 'order-1',
+      badge: 'bg-zinc-800/80 text-zinc-300 border-zinc-500/40',
+      shell: 'from-zinc-400/20 via-zinc-800/40 to-black/80 border-zinc-400/40 shadow-[0_4px_20px_rgba(0,0,0,0.5)]',
       accent: 'text-zinc-200',
       label: '2ND',
-      height: 'md:mt-8',
+      rankBg: 'from-zinc-300 to-zinc-500 text-black',
+      height: 'mt-3 sm:mt-8',
       icon: Medal,
     },
     {
       standing: first,
-      place: 1,
-      order: 'order-1 md:order-2',
-      shell: 'from-trophy-400/25 via-amber-600/10 to-transparent border-trophy-400/50',
+      place: 1 as const,
+      order: 'order-2',
+      badge: 'bg-amber-500/20 text-trophy-400 border-trophy-400/50 shadow-[0_0_12px_rgba(251,191,36,0.3)]',
+      shell: 'from-trophy-400/30 via-amber-950/40 to-black/90 border-trophy-400/80 shadow-[0_0_30px_rgba(251,191,36,0.25)] ring-1 ring-trophy-400/60 z-10',
       accent: 'text-trophy-400',
       label: '1ST',
-      height: '',
+      rankBg: 'from-amber-300 to-trophy-400 text-black',
+      height: 'pb-1 sm:pb-3',
       icon: Crown,
     },
     {
       standing: third,
-      place: 3,
-      order: 'order-3 md:order-3',
-      shell: 'from-amber-700/20 via-orange-900/5 to-transparent border-amber-600/30',
-      accent: 'text-amber-600',
+      place: 3 as const,
+      order: 'order-3',
+      badge: 'bg-amber-900/40 text-amber-500 border-amber-600/40',
+      shell: 'from-amber-700/20 via-zinc-900/40 to-black/80 border-amber-600/35 shadow-[0_4px_20px_rgba(0,0,0,0.5)]',
+      accent: 'text-amber-500',
       label: '3RD',
-      height: 'md:mt-12',
+      rankBg: 'from-amber-600 to-orange-700 text-white',
+      height: 'mt-5 sm:mt-12',
       icon: Medal,
     },
   ];
 
   return (
-    <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-3 sm:items-end">
-      {cards.map((card) => {
-        const Icon = card.icon;
-        const standing = card.standing;
-        return (
-          <div
-            key={card.place}
-            className={`clip-corner relative border bg-gradient-to-b p-3.5 sm:p-4 ${card.shell} ${card.order} ${card.height} ${
-              card.place === 1 ? 'shadow-[0_0_36px_rgba(251,191,36,0.12)]' : ''
-            }`}
-          >
-            <div className="flex items-center justify-between gap-2">
-              <span className={`font-mono text-[10px] font-bold uppercase tracking-[0.2em] ${card.accent}`}>
-                {card.label} PLACE
-              </span>
-              <Icon className={`h-5 w-5 ${card.accent}`} aria-hidden="true" />
-            </div>
+    <>
+      <div className={`grid grid-cols-3 gap-1.5 sm:gap-3.5 items-end pt-2 ${tab !== 'standings' ? 'hidden' : ''}`}>
+        {cards.map((card) => {
+          const Icon = card.icon;
+          const standing = card.standing;
+          return (
+            <div
+              key={card.place}
+              onClick={() => standing && setSelectedStanding(standing)}
+              className={`clip-corner relative flex flex-col justify-between border bg-gradient-to-b p-2 sm:p-4 min-w-0 flex-1 backdrop-blur-md rounded-t-lg transition-all duration-300 ${
+                standing ? 'cursor-pointer hover:scale-[1.02] hover:border-volt-400/60' : ''
+              } ${card.shell} ${card.order} ${card.height}`}
+            >
+              {/* Top Badge & Header */}
+              <div className="flex items-center justify-between gap-1 pb-1 sm:pb-2 border-b border-white/10">
+                <span className={`inline-flex items-center gap-0.5 rounded px-1 sm:px-1.5 py-0.5 font-mono text-[9px] sm:text-[11px] font-black uppercase tracking-wider border ${card.badge}`}>
+                  {card.label}
+                </span>
+                <div className={`p-0.5 sm:p-1 rounded-full bg-white/5 border border-white/10 shrink-0`}>
+                  <Icon className={`h-3.5 w-3.5 sm:h-4 sm:w-4 ${card.accent}`} aria-hidden="true" />
+                </div>
+              </div>
 
-            {standing ? (
-              <>
-                <p className="mt-3 truncate font-display text-lg font-bold uppercase text-white sm:text-xl">
-                  {standing.entryName}
-                </p>
-                <p className="mt-0.5 truncate text-[11px] text-zinc-400">
-                  {standing.players.join(' · ') || 'Roster pending'}
-                </p>
-                <div className="mt-3 flex items-end justify-between gap-2 border-t border-white/10 pt-2.5">
-                  <div>
-                    <span className={`font-booyah text-3xl leading-none sm:text-4xl ${card.accent}`}>
-                      <CountUpPoints value={standing.totalPoints} />
-                    </span>
-                    <span className="ml-1 text-[10px] font-bold uppercase tracking-wider text-zinc-500">pts</span>
+              {standing ? (
+                <div className="flex flex-col flex-1 justify-between">
+                  {/* Team Name Only (Normal view) */}
+                  <div className="my-2 sm:my-3 text-center sm:text-left">
+                    <p className="font-display text-sm sm:text-xl font-black uppercase tracking-wide text-white truncate drop-shadow-sm">
+                      {standing.entryName}
+                    </p>
                   </div>
-                  <div className="text-right text-[10px] font-mono uppercase tracking-wider text-zinc-400">
-                    <div className="inline-flex items-center gap-1">
-                      <Skull className="h-3 w-3" aria-hidden="true" /> {standing.totalKills} kills
+
+                  {/* Score Section */}
+                  <div className="mt-1 pt-1.5 sm:pt-2 border-t border-white/10 flex flex-col sm:flex-row sm:items-end justify-between gap-1">
+                    <div>
+                      <span className={`font-booyah text-lg sm:text-3xl leading-none tracking-tight ${card.accent} drop-shadow-[0_2px_10px_rgba(0,0,0,0.8)]`}>
+                        <CountUpPoints value={standing.totalPoints} />
+                      </span>
+                      <span className="ml-0.5 text-[9px] sm:text-[10px] font-bold uppercase tracking-wider text-zinc-500">
+                        pts
+                      </span>
                     </div>
-                    <div className="mt-0.5 inline-flex items-center gap-1">
-                      <Crown className="h-3 w-3 text-trophy-400" aria-hidden="true" /> {standing.booyahs} booyah
+
+                    {/* Kills & Booyah Stats */}
+                    <div className="flex sm:flex-col items-center sm:items-end justify-between text-[9px] sm:text-[10px] font-mono text-zinc-300 gap-1 sm:gap-0.5">
+                      <span className="inline-flex items-center gap-0.5 bg-black/40 px-1 py-0.5 rounded border border-white/5">
+                        <Skull className="h-2.5 w-2.5 text-zinc-400" aria-hidden="true" />
+                        <strong className="text-white">{standing.totalKills}</strong>
+                      </span>
+                      <span className="inline-flex items-center gap-0.5 bg-black/40 px-1 py-0.5 rounded border border-white/5">
+                        <Crown className="h-2.5 w-2.5 text-trophy-400" aria-hidden="true" />
+                        <strong className="text-trophy-400">{standing.booyahs}</strong>
+                      </span>
                     </div>
                   </div>
                 </div>
-              </>
-            ) : (
-              <div className="py-7 text-center">
-                <p className="font-display text-sm font-bold uppercase tracking-wider text-zinc-500">
-                  Awaiting results
-                </p>
-                <p className="mt-1 text-[10px] text-zinc-600">The podium fills when matches are published.</p>
+              ) : (
+                <div className="py-4 sm:py-8 text-center flex flex-col items-center justify-center my-auto">
+                  <span className="text-[10px] sm:text-xs font-mono uppercase tracking-widest text-zinc-500 font-bold">
+                    Awaiting
+                  </span>
+                  <span className="hidden sm:block mt-1 text-[9px] text-zinc-600">Matches pending</span>
+                </div>
+              )}
+            </div>
+          );
+        })}
+      </div>
+
+      {/* Popup Modal for Podium Team Info */}
+      {selectedStanding && (
+        <div
+          className="fixed inset-0 z-50 bg-black/80 backdrop-blur-sm overflow-y-auto animate-in fade-in duration-200"
+          onClick={() => setSelectedStanding(null)}
+        >
+          <div className="flex min-h-full items-center justify-center mt-6 pt-52 pb-4 sm:pt-11 sm:pb-6 px-4">
+            <div
+              className="relative w-full max-w-md rounded-xl border border-white/20 bg-zinc-950 p-6 shadow-2xl shadow-volt-500/10"
+              onClick={(e) => e.stopPropagation()}
+            >
+            <div className="flex items-center justify-between border-b border-white/10 pb-4">
+              <div className="flex items-center gap-2">
+                <span className="flex h-7 w-7 items-center justify-center rounded bg-volt-500/20 text-volt-400 font-booyah text-sm border border-volt-500/40">
+                  #{selectedStanding.rank}
+                </span>
+                <h3 className="font-display text-lg font-black uppercase tracking-wider text-white">
+                  {selectedStanding.entryName}
+                </h3>
               </div>
-            )}
+              <button
+                type="button"
+                onClick={() => setSelectedStanding(null)}
+                className="flex h-7 w-7 items-center justify-center rounded-lg bg-white/10 text-xs font-black uppercase tracking-wider text-zinc-300 hover:bg-rose-500/20 hover:text-rose-400 transition-colors"
+              >
+                ✕
+              </button>
+            </div>
+
+            <div className="mt-4 space-y-4">
+              {/* Stats Summary */}
+              <div className="grid grid-cols-3 gap-2 rounded-lg bg-black/50 p-3 border border-white/10 text-center font-mono">
+                <div>
+                  <div className="text-[10px] uppercase text-zinc-500">Points</div>
+                  <div className="text-lg font-bold text-trophy-400 font-booyah">{formatPoints(selectedStanding.totalPoints)}</div>
+                </div>
+                <div>
+                  <div className="text-[10px] uppercase text-zinc-500">Kills</div>
+                  <div className="text-lg font-bold text-white font-booyah">{selectedStanding.totalKills}</div>
+                </div>
+                <div>
+                  <div className="text-[10px] uppercase text-zinc-500">Booyahs</div>
+                  <div className="text-lg font-bold text-volt-400 font-booyah">{selectedStanding.booyahs}</div>
+                </div>
+              </div>
+
+              {/* Roster / Players */}
+              <div>
+                <h4 className="text-xs font-mono uppercase tracking-wider text-zinc-400 mb-2 flex items-center gap-1.5">
+                  <Users className="h-3.5 w-3.5 text-volt-400" /> Roster Players ({selectedStanding.players.length})
+                </h4>
+                <div className="rounded-lg border border-white/10 bg-black/40 p-3 max-h-48 overflow-y-auto space-y-1.5">
+                  {selectedStanding.players.length > 0 ? (
+                    selectedStanding.players.map((player, idx) => (
+                      <div key={idx} className="flex items-center justify-between text-sm font-medium text-white border-b border-white/5 pb-1.5 last:border-0 last:pb-0">
+                        <span className="flex items-center gap-2">
+                          <span className="text-xs font-mono text-zinc-500">0{idx + 1}</span>
+                          {player}
+                        </span>
+                      </div>
+                    ))
+                  ) : (
+                    <p className="text-xs text-zinc-500 italic">No players registered yet.</p>
+                  )}
+                </div>
+              </div>
+
+              {/* Additional Match Info */}
+              <div className="text-[11px] text-zinc-400 font-mono flex justify-between pt-2 border-t border-white/10">
+                <span>Matches Played: <strong className="text-white">{selectedStanding.matchesPlayed}</strong></span>
+                <span>Team ID: <strong className="text-white">{selectedStanding.entryId.slice(0, 8)}</strong></span>
+              </div>
+            </div>
           </div>
-        );
-      })}
-    </div>
-  );
+        </div>
+      </div>
+    )}
+  </>
+);
 }
 
 function StandingRow({
@@ -267,7 +373,7 @@ function StandingRow({
 
   return (
     <li
-      className={`relative overflow-hidden rounded-lg border px-2.5 py-2.5 sm:px-3.5 sm:py-3 ${
+      className={`relative overflow-hidden rounded-lg border min-w-0 px-2.5 py-2.5 sm:px-3.5 sm:py-3 ${
         standing.rank === 1
           ? 'border-trophy-400/30 bg-trophy-400/[0.055]'
           : 'border-white/10 bg-white/[0.025]'
@@ -309,19 +415,19 @@ function StandingRow({
               </span>
             )}
           </div>
-          <p className="mt-0.5 truncate text-[10px] text-zinc-500 sm:text-[11px]">
+          <p className="mt-0.5 truncate text-[9px] text-zinc-500 sm:text-[10px]">
             {standing.players.join(' · ') || 'Roster pending'}
           </p>
         </div>
 
-        <div className="min-w-[4.6rem] text-right">
+        <div className="min-w-0 text-right sm:pr-2">
           <div className="flex items-baseline justify-end gap-1">
             <span className="font-booyah text-xl leading-none text-trophy-400 sm:text-2xl">
               {formatPoints(standing.totalPoints)}
             </span>
-            <span className="text-[9px] font-bold uppercase tracking-wider text-zinc-500">pts</span>
+            <span className="text-[8px] font-bold uppercase tracking-wider text-zinc-500">pts</span>
           </div>
-          <div className="mt-1 flex items-center justify-end gap-2 font-mono text-[9px] uppercase tracking-wider text-zinc-400 sm:text-[10px]">
+          <div className="mt-1 flex items-center justify-end gap-2 font-mono text-[8px] uppercase tracking-wider text-zinc-400 sm:text-[9px]">
             <span className="inline-flex items-center gap-0.5">
               <Skull className="h-2.5 w-2.5" aria-hidden="true" /> {standing.totalKills}
             </span>
@@ -338,7 +444,7 @@ function StandingRow({
 
 function FraggerRow({ fragger }: { fragger: PublicLeaderboardFragger }) {
   return (
-    <li className="flex items-center gap-2.5 rounded-lg border border-white/10 bg-white/[0.025] px-3 py-2.5">
+    <li className="flex items-center gap-2.5 rounded-lg border border-white/10 bg-white/[0.025] px-3 py-2.5 min-w-0">
       <span
         className={`flex h-8 w-8 shrink-0 items-center justify-center rounded border font-booyah text-base ${
           fragger.rank === 1
@@ -352,13 +458,13 @@ function FraggerRow({ fragger }: { fragger: PublicLeaderboardFragger }) {
         <p className="truncate font-display text-sm font-bold uppercase tracking-wide text-white">
           {fragger.playerName}
         </p>
-        <p className="truncate text-[10px] text-zinc-500">
+        <p className="truncate text-[9px] text-zinc-500">
           {fragger.entryName} · {fragger.matchesPlayed} {fragger.matchesPlayed === 1 ? 'match' : 'matches'}
         </p>
       </div>
       <div className="text-right">
         <div className="font-booyah text-xl leading-none text-volt-300">{fragger.kills}</div>
-        <div className="text-[9px] font-bold uppercase tracking-wider text-zinc-500">kills</div>
+        <div className="text-[8px] font-bold uppercase tracking-wider text-zinc-500">kills</div>
       </div>
     </li>
   );
@@ -413,7 +519,7 @@ function MatchCard({ match }: { match: PublicLeaderboardMatch }) {
               <tr className="border-b border-white/10 text-[9px] uppercase tracking-wider text-zinc-500">
                 <th className="py-1.5 pr-2 font-bold">#</th>
                 <th className="py-1.5 pr-2 font-bold">Entry</th>
-                <th className="py-1.5 pr-2 text-right font-bold">Kills</th>
+                <th className="py-1.5 text-right font-bold">Kills</th>
                 <th className="py-1.5 text-right font-bold">Pts</th>
               </tr>
             </thead>
@@ -526,7 +632,7 @@ export function LeaderboardView({
 
       {data?.hasPublishedMatches ? (
         <>
-          <Podium standings={standings} />
+          <Podium standings={standings} tab={tab} />
 
           {preview || tab === 'standings' ? (
             <div

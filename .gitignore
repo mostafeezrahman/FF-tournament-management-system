@@ -54,3 +54,6 @@ Thumbs.db
 # Misc
 *.zip
 *.local
+
+# Custom
+.txt
