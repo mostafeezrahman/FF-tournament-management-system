@@ -132,6 +132,7 @@ export interface LeaderboardHistoryRecord {
 
 export interface ManagerLeaderboardData extends LeaderboardRawData {
   manager: { email: string; role: string };
+  daysByMode: Record<GameMode, number[]>;
   availableTeams: Record<GameMode, AvailableLeaderboardTeam[]>;
   history: LeaderboardHistoryRecord[];
 }

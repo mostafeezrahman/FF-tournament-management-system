@@ -3,7 +3,6 @@
 import { useCallback, useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import Image from 'next/image';
-import Link from 'next/link';
 import {
   LogOut,
   Download,
@@ -20,6 +19,7 @@ import {
 } from 'lucide-react';
 import { NewsFeed } from '@/components/NewsFeed';
 import { TimelineManager } from '@/components/TimelineManager';
+import { LeaderboardManager } from '@/components/manager/LeaderboardManager';
 import { normalizeTournamentName, normalizeWalletNumber, type NewsPost } from '@/lib/types';
 import { normalizeBdPhone } from '@/lib/validation';
 
@@ -84,7 +84,10 @@ export default function ManagerDashboardPage() {
   const router = useRouter();
   const [data, setData] = useState<OverviewPayload | null>(null);
   const [loading, setLoading] = useState(true);
-  const [tab, setTab] = useState<'teams' | 'config' | 'room' | 'logs' | 'news' | 'timeline'>('teams');
+  const [tab, setTab] = useState<
+    'teams' | 'config' | 'room' | 'logs' | 'news' | 'timeline' | 'leaderboard'
+  >('teams');
+  const [leaderboardOpened, setLeaderboardOpened] = useState(false);
   const [search, setSearch] = useState('');
   const [modeFilter, setModeFilter] = useState('ALL');
   const [statusFilter, setStatusFilter] = useState('ALL');
@@ -362,13 +365,17 @@ export default function ManagerDashboardPage() {
             { id: 'config', label: 'Event settings', icon: Settings },
             { id: 'logs', label: 'Activity log', icon: Activity },
             { id: 'news', label: 'News & Updates', icon: Newspaper },
+            { id: 'leaderboard', label: 'Leaderboard', icon: Trophy },
           ].map((item) => {
             const Icon = item.icon;
             return (
               <button
                 key={item.id}
                 type="button"
-                onClick={() => setTab(item.id as typeof tab)}
+                onClick={() => {
+                  setTab(item.id as typeof tab);
+                  if (item.id === 'leaderboard') setLeaderboardOpened(true);
+                }}
                 aria-pressed={tab === item.id}
                 className={`inline-flex min-h-12 min-w-0 items-center justify-center gap-2 rounded-xl px-2 sm:px-4 text-[11px] font-bold sm:text-xs ${
                   tab === item.id
@@ -381,14 +388,13 @@ export default function ManagerDashboardPage() {
               </button>
             );
           })}
-          <Link
-            href="/manager/leaderboard"
-            className="inline-flex min-h-12 min-w-0 items-center justify-center gap-2 rounded-xl border border-white/10 bg-white/[0.03] px-2 text-[11px] font-bold text-zinc-300 transition-colors hover:border-white/20 hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-volt-400 sm:px-4 sm:text-xs"
-          >
-            <Trophy className="h-4 w-4 shrink-0 text-volt-400" />
-            Leaderboard
-          </Link>
         </nav>
+
+        {leaderboardOpened && (
+          <div className={tab === 'leaderboard' ? 'min-w-0' : 'hidden'}>
+            <LeaderboardManager isActive={tab === 'leaderboard'} />
+          </div>
+        )}
 
         {tab === 'news' && (
           <div className="rounded-xl border border-white/10 bg-[#08070a] p-3 sm:p-5">

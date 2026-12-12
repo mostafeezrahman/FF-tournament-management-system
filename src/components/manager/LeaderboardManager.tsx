@@ -1,13 +1,9 @@
 'use client';
 
-import Image from 'next/image';
-import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import type { CSSProperties } from 'react';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   AlertTriangle,
-  ArrowLeft,
   CalendarDays,
   Check,
   Clock3,
@@ -17,7 +13,6 @@ import {
   Flame,
   History,
   Loader2,
-  LogOut,
   MapPin,
   Plus,
   Radio,
@@ -36,7 +31,6 @@ import {
   buildPublicLeaderboard,
   buildPublishedRawFromManager,
   calculateResultPoints,
-  getLeaderboardDayNumbers,
   getPlayerCount,
   normalizeMatchDay,
   normalizeScoring,
@@ -78,6 +72,10 @@ type JsonResponse = {
   data?: unknown;
 };
 
+interface LeaderboardManagerProps {
+  isActive: boolean;
+}
+
 const MODE_LABEL: Record<GameMode, string> = {
   SOLO: 'Solo',
   DUO: 'Duo',
@@ -89,19 +87,9 @@ const ACTION_LABELS: Record<string, string> = {
   UNPUBLISH_MATCH: 'Unpublished match',
   UPDATE_PUBLISHED_MATCH: 'Edited published match',
   DELETE_PUBLISHED_MATCH: 'Deleted published match',
+  DELETE_DAY: 'Deleted tournament day',
   UPDATE_SCORING: 'Updated scoring rules',
 };
-
-const EMBERS = [
-  { left: '5%', delay: '0s', duration: '8s', drift: '16px' },
-  { left: '15%', delay: '1.4s', duration: '9.5s', drift: '-14px' },
-  { left: '28%', delay: '2.7s', duration: '7.8s', drift: '22px' },
-  { left: '42%', delay: '0.6s', duration: '10s', drift: '-18px' },
-  { left: '56%', delay: '3.3s', duration: '8.6s', drift: '14px' },
-  { left: '69%', delay: '1.9s', duration: '9.2s', drift: '-22px' },
-  { left: '81%', delay: '0.4s', duration: '7.6s', drift: '18px' },
-  { left: '92%', delay: '2.4s', duration: '9.8s', drift: '-12px' },
-];
 
 function finiteNumber(value: string): number {
   const number = Number(value);
@@ -208,7 +196,7 @@ function readJson(payload: unknown): JsonResponse | null {
   };
 }
 
-export function LeaderboardManager() {
+export function LeaderboardManager({ isActive }: LeaderboardManagerProps) {
   const router = useRouter();
   const [data, setData] = useState<ManagerLeaderboardData | null>(null);
   const [loading, setLoading] = useState(true);
@@ -230,19 +218,22 @@ export function LeaderboardManager() {
   const [toast, setToast] = useState<ToastMessage | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
   const [deleteConfirm, setDeleteConfirm] = useState<string | null>(null);
+  const [deleteDayConfirm, setDeleteDayConfirm] = useState<number | null>(null);
   const [removeEntryConfirm, setRemoveEntryConfirm] = useState<string | null>(null);
   const toastTimer = useRef<number | null>(null);
+  const wasActive = useRef(isActive);
 
   const modeData = data?.modes[mode] ?? null;
   const allMatches = useMemo(() => sortMatches(modeData?.matches ?? []), [modeData]);
   const dayNumbers = useMemo(
-    () => getLeaderboardDayNumbers(allMatches),
-    [allMatches]
+    () => data?.daysByMode?.[mode] ?? [],
+    [data, mode]
   );
   const dayMatches = useMemo(
     () => allMatches.filter((match) => normalizeMatchDay(match.day) === activeDay),
     [activeDay, allMatches]
   );
+  const canDeleteDay = dayNumbers.includes(activeDay);
   const selectedMatch =
     dayMatches.find((match) => match.matchId === selectedMatchId) ?? dayMatches[0] ?? null;
   const serverResults = useMemo(
@@ -457,6 +448,12 @@ export function LeaderboardManager() {
   }, [deleteConfirm]);
 
   useEffect(() => {
+    if (deleteDayConfirm === null) return;
+    const timer = window.setTimeout(() => setDeleteDayConfirm(null), 3_000);
+    return () => window.clearTimeout(timer);
+  }, [deleteDayConfirm]);
+
+  useEffect(() => {
     if (!removeEntryConfirm) return;
     const timer = window.setTimeout(() => setRemoveEntryConfirm(null), 3_000);
     return () => window.clearTimeout(timer);
@@ -537,6 +534,30 @@ export function LeaderboardManager() {
     [router]
   );
 
+  const refreshAvailableTeams = useCallback(async () => {
+    const result = await request('/api/manager/leaderboard');
+    if (!result) return;
+    if (!result.ok || !result.data) {
+      showToast(result.error || 'Unable to refresh approved teams.', 'error');
+      return;
+    }
+
+    const latest = result.data as ManagerLeaderboardData;
+    setData((current) =>
+      current ? { ...current, availableTeams: latest.availableTeams } : latest
+    );
+  }, [request, showToast]);
+
+  useEffect(() => {
+    if (!isActive) {
+      wasActive.current = false;
+      return;
+    }
+    if (wasActive.current) return;
+    wasActive.current = true;
+    void refreshAvailableTeams();
+  }, [isActive, refreshAvailableTeams]);
+
   useEffect(() => {
     let cancelled = false;
 
@@ -553,7 +574,9 @@ export function LeaderboardManager() {
         const payload = result.data as ManagerLeaderboardData;
         const initialMode: GameMode = 'SOLO';
         const firstMatch = sortMatches(payload.modes[initialMode].matches)[0] ?? null;
-        const initialDay = firstMatch ? normalizeMatchDay(firstMatch.day) : 1;
+        const initialDay = firstMatch
+          ? normalizeMatchDay(firstMatch.day)
+          : payload.daysByMode?.[initialMode]?.[0] ?? 1;
         setData(payload);
         setMode(initialMode);
         setActiveDay(initialDay);
@@ -588,7 +611,9 @@ export function LeaderboardManager() {
     }
     const nextData = data.modes[nextMode];
     const firstMatch = sortMatches(nextData.matches)[0] ?? null;
-    const nextDay = firstMatch ? normalizeMatchDay(firstMatch.day) : 1;
+    const nextDay = firstMatch
+      ? normalizeMatchDay(firstMatch.day)
+      : data.daysByMode?.[nextMode]?.[0] ?? 1;
     setMode(nextMode);
     setActiveDay(nextDay);
     setPreviewDay(nextDay);
@@ -680,7 +705,11 @@ export function LeaderboardManager() {
         refreshedMatches.find((match) => normalizeMatchDay(match.day) === activeDay) ??
         refreshedMatches[0] ??
         null;
-      const targetDay = target ? normalizeMatchDay(target.day) : activeDay;
+      const targetDay = target
+        ? normalizeMatchDay(target.day)
+        : payload.daysByMode?.[mode]?.includes(activeDay)
+          ? activeDay
+          : payload.daysByMode?.[mode]?.[0] ?? 1;
       setData(payload);
       setActiveDay(targetDay);
       setPreviewDay(targetDay);
@@ -782,7 +811,7 @@ export function LeaderboardManager() {
     if (mutation) showToast(mutation.message || 'Match saved.');
   };
 
-  const createMatch = async () => {
+  const createMatch = async (targetDay = activeDay) => {
     if (!data) return;
     if (matchDirty) {
       showToast('Save or discard the current match edits before adding another match.', 'error');
@@ -794,7 +823,7 @@ export function LeaderboardManager() {
       const result = await request('/api/manager/leaderboard/match', {
         mode,
         mapName: 'Bermuda',
-        day: activeDay,
+        day: targetDay,
       });
       if (!result) return;
       if (!result.ok) {
@@ -812,7 +841,7 @@ export function LeaderboardManager() {
         mutation.match ??
         next.modes[mode].matches[next.modes[mode].matches.length - 1] ??
         null;
-      const createdDay = created ? normalizeMatchDay(created.day) : activeDay;
+      const createdDay = created ? normalizeMatchDay(created.day) : targetDay;
       setData(next);
       setActiveDay(createdDay);
       setPreviewDay(createdDay);
@@ -953,6 +982,107 @@ export function LeaderboardManager() {
         setMapName('Bermuda');
       }
       showToast(mutation.message || 'Match deleted and remaining matches renumbered.');
+    } finally {
+      setBusy(null);
+    }
+  };
+
+  const addDay = async () => {
+    if (!data) return;
+    if (matchDirty) {
+      showToast('Save or discard the current match edits before adding a day.', 'error');
+      return;
+    }
+    if ((dayNumbers[dayNumbers.length - 1] ?? 0) >= 99) {
+      showToast('The maximum tournament day limit is 99.', 'error');
+      return;
+    }
+
+    setBusy('add-day');
+    try {
+      const result = await request('/api/manager/leaderboard/day', {
+        operation: 'add',
+        mode,
+      });
+      if (!result) return;
+      if (!result.ok) {
+        showToast(result.error || 'Unable to add a day.', 'error');
+        return;
+      }
+
+      const mutation = result.data as LeaderboardMutationResult | undefined;
+      if (!mutation?.leaderboard) {
+        showToast('The server returned an unexpected response.', 'error');
+        return;
+      }
+      const newDays = mutation.leaderboard.daysByMode[mode];
+      const newDay = newDays[newDays.length - 1] ?? 1;
+      setData(mutation.leaderboard);
+      setActiveDay(newDay);
+      setPreviewDay(newDay);
+      setSelectedMatchId(null);
+      setMatchDay(newDay);
+      setDraftResults({});
+      setMapName('Bermuda');
+      setEntryPanelOpen(false);
+      showToast(mutation.message || `Day ${newDay} added.`);
+    } finally {
+      setBusy(null);
+    }
+  };
+
+  const deleteDay = async () => {
+    if (!data || !canDeleteDay) return;
+    const deletingDay = activeDay;
+    if (matchDirty) {
+      showToast('Save or discard the current match edits before deleting a day.', 'error');
+      return;
+    }
+    if (deleteDayConfirm !== activeDay) {
+      setDeleteDayConfirm(activeDay);
+      return;
+    }
+
+    setDeleteDayConfirm(null);
+    setBusy('delete-day');
+    try {
+      const result = await request('/api/manager/leaderboard/day', {
+        operation: 'delete',
+        mode,
+        day: deletingDay,
+      });
+      if (!result) return;
+      if (!result.ok) {
+        showToast(result.error || `Unable to delete Day ${deletingDay}.`, 'error');
+        return;
+      }
+
+      const mutation = result.data as LeaderboardMutationResult | undefined;
+      if (!mutation?.leaderboard) {
+        showToast('The server returned an unexpected response.', 'error');
+        return;
+      }
+      const next = mutation.leaderboard;
+      const remainingDays = next.daysByMode[mode];
+      const targetDay = remainingDays.includes(deletingDay)
+        ? deletingDay
+        : remainingDays[remainingDays.length - 1] ?? 1;
+      const target =
+        sortMatches(next.modes[mode].matches).find(
+          (match) => normalizeMatchDay(match.day) === targetDay
+        ) ?? null;
+      setData(next);
+      setActiveDay(targetDay);
+      setPreviewDay(targetDay);
+      setSelectedMatchId(target?.matchId ?? null);
+      setEntryPanelOpen(false);
+      if (target) hydrateMatch(next, target);
+      else {
+        setMatchDay(targetDay);
+        setDraftResults({});
+        setMapName('Bermuda');
+      }
+      showToast(mutation.message || `Day ${deletingDay} deleted.`);
     } finally {
       setBusy(null);
     }
@@ -1174,15 +1304,9 @@ export function LeaderboardManager() {
     });
   };
 
-  const handleLogout = async () => {
-    await fetch('/api/manager/logout', { method: 'POST' });
-    router.replace('/manager/login');
-  };
-
   if (loading) {
     return (
-      <div className="relative flex min-h-screen items-center justify-center overflow-hidden bg-arena-950">
-        <div className="pointer-events-none absolute inset-0 bg-[radial-gradient(120%_70%_at_50%_110%,rgba(154,16,8,0.45)_0%,rgba(42,5,12,0.6)_40%,#050507_75%)]" />
+      <div className="flex min-h-40 items-center justify-center">
         <span className="relative inline-flex items-center gap-2 font-mono text-xs uppercase tracking-[0.18em] text-zinc-400">
           <Loader2 className="h-4 w-4 animate-spin text-volt-400" aria-hidden="true" />
           Loading leaderboard manager…
@@ -1193,8 +1317,7 @@ export function LeaderboardManager() {
 
   if (loadError || !data) {
     return (
-      <div className="relative flex min-h-screen items-center justify-center overflow-hidden bg-arena-950 px-4">
-        <div className="pointer-events-none absolute inset-0 bg-[radial-gradient(120%_70%_at_50%_110%,rgba(154,16,8,0.4)_0%,rgba(42,5,12,0.6)_40%,#050507_75%)]" />
+      <div className="flex min-h-56 items-center justify-center px-4">
         <div className="clip-corner relative w-full max-w-md border border-volt-500/40 bg-gradient-to-b from-arena-800/95 to-[#0a0307] p-6 text-center shadow-[0_20px_60px_rgba(0,0,0,0.55)]">
           <AlertTriangle className="mx-auto h-8 w-8 text-volt-300" aria-hidden="true" />
           <h1 className="mt-3 font-display text-2xl font-bold uppercase tracking-wide text-white">
@@ -1211,12 +1334,6 @@ export function LeaderboardManager() {
             >
               <RefreshCw className="h-4 w-4" aria-hidden="true" /> Retry
             </button>
-            <Link
-              href="/manager"
-              className="clip-cta inline-flex min-h-10 items-center gap-2 border border-white/15 bg-white/[0.04] px-4 text-xs font-bold uppercase tracking-wider text-zinc-300 transition hover:text-white focus:outline-none focus-visible:ring-2 focus-visible:ring-volt-300"
-            >
-              <ArrowLeft className="h-4 w-4" aria-hidden="true" /> Control Room
-            </Link>
           </div>
         </div>
       </div>
@@ -1231,133 +1348,48 @@ export function LeaderboardManager() {
   const selectedStatus = selectedMatch?.status ?? 'DRAFT';
 
   return (
-    <div className="relative min-h-screen overflow-x-hidden bg-arena-950 text-zinc-100">
-      <div
-        className="pointer-events-none fixed inset-0 bg-[radial-gradient(120%_70%_at_50%_110%,rgba(154,16,8,0.5)_0%,rgba(42,5,12,0.68)_42%,#050507_78%)]"
-        aria-hidden="true"
-      />
-      <div className="broadcast-grid pointer-events-none fixed inset-0 opacity-20" aria-hidden="true" />
-      <div
-        className="pointer-events-none fixed inset-0 opacity-[0.04] bg-[repeating-linear-gradient(0deg,transparent,transparent_2px,#ffffff_3px)]"
-        aria-hidden="true"
-      />
-      {EMBERS.map((ember) => (
-        <span
-          key={ember.left}
-          className="animate-hero-ember pointer-events-none fixed bottom-0 z-0 h-1 w-1 rounded-full bg-trophy-400/80 shadow-[0_0_8px_rgba(251,191,36,0.8)]"
-          style={
-            {
-              left: ember.left,
-              animationDelay: ember.delay,
-              '--ember-duration': ember.duration,
-              '--ember-drift': ember.drift,
-            } as CSSProperties
-          }
-          aria-hidden="true"
-        />
-      ))}
-
-      <div className="relative z-10 mx-auto w-full max-w-[1320px] px-3 py-3 sm:px-5 sm:py-4">
-        <header className="mb-3 space-y-2.5">
-          <div className="flex flex-wrap items-center gap-2.5 sm:gap-3">
-            <Link
-              href="/manager"
-              aria-label="Back to the organizer Control Room"
-              className="shrink-0 rounded focus:outline-none focus-visible:ring-2 focus-visible:ring-volt-400"
-            >
-              <Image
-                src="/images/logos/bbc-logo.png"
-                alt="Baliadangi BOOYAH Community"
-                width={720}
-                height={276}
-                priority
-                className="h-7 w-auto object-contain drop-shadow-[0_2px_14px_rgba(255,34,59,0.35)] sm:h-9"
-              />
-            </Link>
-            <div className="min-w-0">
-              <h1 className="font-booyah text-2xl uppercase leading-none tracking-[0.08em] text-white drop-shadow-[0_0_16px_rgba(225,29,56,0.45)] sm:text-3xl">
-                BBC Leaderboard Manager
-              </h1>
-              <p className="mt-1 font-mono text-[9px] font-bold uppercase tracking-[0.28em] text-volt-300 sm:text-[11px]">
-                One page · Solo · Duo · Squad
-              </p>
-            </div>
-
-            <div className="ml-auto grid w-full grid-cols-3 gap-1.5 sm:flex sm:w-auto sm:gap-2">
-              {LEADERBOARD_MODES.map((item) => {
-                const active = item === mode;
-                return (
-                  <button
-                    key={item}
-                    type="button"
-                    onClick={() => switchMode(item)}
-                    aria-pressed={active}
-                    className={`clip-cta inline-flex min-h-10 items-center justify-center px-2 font-booyah text-base uppercase tracking-[0.14em] transition focus:outline-none focus-visible:ring-2 focus-visible:ring-volt-300 sm:min-h-11 sm:px-6 sm:text-xl sm:tracking-[0.16em] ${
-                      active
-                        ? 'bg-volt-500 text-white shadow-[0_8px_24px_rgba(225,29,56,0.2)]'
-                        : 'border border-white/10 bg-white/[0.03] text-zinc-300 hover:border-white/20 hover:text-white'
-                    }`}
-                  >
-                    {MODE_LABEL[item]}
-                  </button>
-                );
-              })}
-            </div>
-          </div>
-
-          <div className="flex flex-wrap items-center gap-1.5 border-y border-white/5 py-1.5">
-            <Link
-              href="/manager"
-              className="inline-flex min-h-8 items-center gap-1.5 rounded border border-white/10 bg-white/[0.03] px-2 text-[9px] font-bold uppercase tracking-wider text-zinc-400 transition hover:border-volt-400/50 hover:text-white focus:outline-none focus-visible:ring-2 focus-visible:ring-volt-300 sm:text-[10px]"
-            >
-              <ArrowLeft className="h-3 w-3" aria-hidden="true" />
-              <span className="hidden sm:inline">Control Room</span>
-              <span className="sm:hidden">Back</span>
-            </Link>
-            <Link
-              href="/leaderboard"
-              target="_blank"
-              className="inline-flex min-h-8 items-center gap-1.5 rounded border border-volt-400/25 bg-volt-500/[0.08] px-2 text-[9px] font-bold uppercase tracking-wider text-volt-300 transition hover:bg-volt-500/15 focus:outline-none focus-visible:ring-2 focus-visible:ring-volt-300 sm:text-[10px]"
-            >
-              <Eye className="h-3 w-3" aria-hidden="true" />
-              <span className="hidden sm:inline">Public page</span>
-              <span className="sm:hidden">Public</span>
-            </Link>
-            <button
-              type="button"
-              onClick={() => void refreshFromSheet()}
-              disabled={busy !== null}
-              className="inline-flex min-h-8 items-center gap-1.5 rounded border border-white/10 bg-white/[0.03] px-2 text-[9px] font-bold uppercase tracking-wider text-zinc-400 transition hover:border-volt-400/50 hover:text-white disabled:opacity-40 focus:outline-none focus-visible:ring-2 focus-visible:ring-volt-400 sm:text-[10px]"
-            >
-              <RefreshCw
-                className={`h-3 w-3 ${busy === 'refresh' ? 'animate-spin' : ''}`}
-                aria-hidden="true"
-              />
-              Reload
-            </button>
-            <button
-              type="button"
-              onClick={() => void handleLogout()}
-              className="inline-flex min-h-8 items-center gap-1.5 rounded border border-rose-400/20 bg-rose-400/[0.06] px-2 text-[9px] font-bold uppercase tracking-wider text-rose-300 transition hover:bg-rose-400/15 focus:outline-none focus-visible:ring-2 focus-visible:ring-rose-300 sm:text-[10px]"
-            >
-              <LogOut className="h-3 w-3" aria-hidden="true" />
-              <span className="hidden sm:inline">Sign out</span>
-              <span className="sm:hidden">Exit</span>
-            </button>
-
-            <div className="ml-auto flex flex-wrap items-center gap-1.5">
-              {dirty && (
-                <span className="inline-flex items-center gap-1 rounded border border-amber-400/30 bg-amber-400/10 px-2 py-1 text-[9px] font-bold uppercase tracking-wider text-amber-200">
-                  <Clock3 className="h-3 w-3" aria-hidden="true" /> Unsaved changes
-                </span>
-              )}
-              <span className="inline-flex items-center gap-1 text-[9px] font-mono uppercase tracking-wider text-zinc-600">
-                <ShieldCheck className="h-3 w-3 text-trophy-400/80" aria-hidden="true" />
-                {data.manager.email}
-              </span>
-            </div>
-          </div>
-        </header>
+    <div className="leaderboard-manager-font text-zinc-100">
+      <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+        <div className="flex flex-wrap items-center gap-1.5" role="group" aria-label="Game mode">
+          {LEADERBOARD_MODES.map((item) => {
+            const active = item === mode;
+            return (
+              <button
+                key={item}
+                type="button"
+                onClick={() => switchMode(item)}
+                aria-pressed={active}
+                className={`clip-cta inline-flex min-h-10 items-center justify-center px-3 font-display text-xs font-bold uppercase tracking-wider transition focus:outline-none focus-visible:ring-2 focus-visible:ring-volt-300 ${
+                  active
+                    ? 'bg-volt-500 text-white shadow-[0_8px_24px_rgba(225,29,56,0.2)]'
+                    : 'border border-white/10 bg-white/[0.03] text-zinc-300 hover:border-white/20 hover:text-white'
+                }`}
+              >
+                {MODE_LABEL[item]}
+              </button>
+            );
+          })}
+        </div>
+        <div className="flex items-center gap-2">
+          {dirty && (
+            <span className="inline-flex items-center gap-1 rounded border border-amber-400/30 bg-amber-400/10 px-2 py-1 text-[9px] font-bold uppercase tracking-wider text-amber-200">
+              <Clock3 className="h-3 w-3" aria-hidden="true" /> Unsaved changes
+            </span>
+          )}
+          <button
+            type="button"
+            onClick={() => void refreshFromSheet()}
+            disabled={busy !== null}
+            className="inline-flex min-h-10 items-center justify-center gap-1.5 rounded border border-white/10 bg-white/[0.03] px-3 text-[10px] font-bold uppercase tracking-wider text-zinc-300 transition hover:border-volt-400/50 hover:text-white disabled:cursor-not-allowed disabled:opacity-40 focus:outline-none focus-visible:ring-2 focus-visible:ring-volt-400"
+          >
+            <RefreshCw
+              className={`h-3.5 w-3.5 ${busy === 'refresh' ? 'animate-spin' : ''}`}
+              aria-hidden="true"
+            />
+            Reload
+          </button>
+        </div>
+      </div>
 
         <div className="grid gap-3 lg:grid-cols-[minmax(0,1.25fr)_minmax(0,1fr)] lg:items-start">
           <div className="min-w-0 space-y-3">
@@ -1380,7 +1412,7 @@ export function LeaderboardManager() {
               </div>
 
               <div
-                className="mt-2 flex flex-wrap items-center gap-1.5 border-b border-white/5 pb-2"
+                className="lm-day-strip mt-2 flex flex-wrap items-center gap-1.5 border-b border-white/5 pb-2"
                 role="tablist"
                 aria-label="Tournament days"
               >
@@ -1417,9 +1449,39 @@ export function LeaderboardManager() {
                     </button>
                   );
                 })}
+                <button
+                  type="button"
+                  onClick={() => void addDay()}
+                  disabled={
+                    busy !== null ||
+                    matchDirty ||
+                    (dayNumbers[dayNumbers.length - 1] ?? 0) >= 99
+                  }
+                  className="inline-flex min-h-9 shrink-0 items-center gap-1 rounded border border-white/15 bg-white/[0.04] px-2.5 font-mono text-[9px] font-bold uppercase tracking-wider text-zinc-300 transition hover:border-volt-400/40 hover:text-white disabled:cursor-not-allowed disabled:opacity-40 focus:outline-none focus-visible:ring-2 focus-visible:ring-volt-300"
+                >
+                  <Plus className="h-3 w-3" aria-hidden="true" /> Add day
+                </button>
+                <button
+                  type="button"
+                  onClick={() => void deleteDay()}
+                  disabled={busy !== null || matchDirty || !canDeleteDay}
+                  title={
+                    canDeleteDay
+                      ? `Delete Day ${activeDay} and its matches`
+                      : 'Select a day to delete'
+                  }
+                  className={`inline-flex min-h-9 shrink-0 items-center gap-1 rounded border px-2.5 font-mono text-[9px] font-bold uppercase tracking-wider transition disabled:cursor-not-allowed disabled:opacity-40 focus:outline-none focus-visible:ring-2 focus-visible:ring-rose-300 ${
+                    deleteDayConfirm === activeDay
+                      ? 'border-rose-400/60 bg-rose-500/25 text-rose-100'
+                      : 'border-rose-400/20 bg-rose-400/[0.06] text-rose-300 hover:bg-rose-400/15'
+                  }`}
+                >
+                  <Trash2 className="h-3 w-3" aria-hidden="true" />
+                  {deleteDayConfirm === activeDay ? 'Sure? Click again' : 'Delete day'}
+                </button>
               </div>
 
-              <div className="mt-2 flex items-center gap-1.5 overflow-x-auto pb-1">
+              <div className="lm-match-strip mt-2 flex items-center gap-1.5 overflow-x-auto pb-1">
                 {matches.map((match, index) => {
                   const active = selectedMatch?.matchId === match.matchId;
                   const published = match.status === 'PUBLISHED';
@@ -1466,7 +1528,7 @@ export function LeaderboardManager() {
 
               {selectedMatch && modeData && tableScoring ? (
                 <>
-                  <div className="mt-1 flex flex-wrap items-end gap-2 border-t border-white/5 pt-2">
+                  <div className="lm-match-settings mt-1 flex flex-wrap items-end gap-2 border-t border-white/5 pt-2">
                     <label className="flex min-w-[12rem] flex-1 items-center gap-2">
                       <span className="inline-flex shrink-0 items-center gap-1 font-mono text-[9px] font-bold uppercase tracking-wider text-zinc-500">
                         <MapPin className="h-3 w-3 text-trophy-400/80" aria-hidden="true" />
@@ -1736,7 +1798,7 @@ export function LeaderboardManager() {
                     </p>
                   )}
 
-                  <div className="mt-2 flex flex-wrap items-center gap-1.5">
+                  <div className="lm-match-actions mt-2 flex flex-wrap items-center gap-1.5">
                     <button
                       type="button"
                       onClick={() => setEntryPanelOpen((current) => !current)}
@@ -2062,7 +2124,7 @@ export function LeaderboardManager() {
                     </div>
                   </div>
 
-                  <div className="mt-2 flex flex-wrap items-end gap-1.5">
+                  <div className="lm-scoring-controls mt-2 flex flex-wrap items-end gap-1.5">
                     <label className="block">
                       <span className="mb-1 block font-mono text-[9px] font-bold uppercase tracking-wider text-zinc-500">
                         Kill point
@@ -2178,7 +2240,7 @@ export function LeaderboardManager() {
                 <h2 className="flex min-w-0 flex-1 items-center gap-1.5 font-booyah text-base uppercase tracking-[0.1em] text-white drop-shadow-[0_0_14px_rgba(225,29,56,0.3)] sm:text-lg">
                   <span className="h-5 w-1 shrink-0 -skew-x-12 bg-volt-500 shadow-[0_0_12px_rgba(225,29,56,0.8)]" aria-hidden="true" />
                   <Trophy className="h-4 w-4 shrink-0 text-trophy-400" aria-hidden="true" />
-                  <span className="truncate">Public leaderboard</span>
+                  <span className="truncate">Leaderboard preview</span>
                   <span className="ml-1 hidden h-px min-w-5 flex-1 bg-gradient-to-r from-trophy-400/50 to-transparent sm:block" aria-hidden="true" />
                 </h2>
                 <span className="inline-flex items-center gap-1 font-mono text-[9px] font-bold uppercase tracking-[0.16em] text-emerald-300">
@@ -2191,7 +2253,7 @@ export function LeaderboardManager() {
                 </span>
               </div>
 
-              <div className="mt-2 flex flex-wrap justify-center gap-1">
+              <div className="lm-preview-days mt-2 flex flex-wrap justify-center gap-1">
                 {dayNumbers.map((day) => {
                   const active = previewDay === day;
                   return (
@@ -2298,7 +2360,7 @@ export function LeaderboardManager() {
                     Waiting for the first published match
                   </p>
                   <p className="mt-1 text-[10px] text-zinc-600">
-                    Publish a {mode} match to light up the public board.
+                    Publish a {mode} match to add it to the published standings.
                   </p>
                 </div>
               )}
@@ -2318,13 +2380,6 @@ export function LeaderboardManager() {
                   <ShieldCheck className="h-3 w-3 text-trophy-400/70" aria-hidden="true" />
                   Published data only · unsaved edits previewed
                 </span>
-                <Link
-                  href="/leaderboard"
-                  target="_blank"
-                  className="inline-flex items-center gap-1 font-mono text-[9px] font-bold uppercase tracking-wider text-trophy-400 transition hover:text-amber-200 focus:outline-none focus-visible:ring-2 focus-visible:ring-volt-300"
-                >
-                  <Eye className="h-3 w-3" aria-hidden="true" /> Open board
-                </Link>
               </div>
             </section>
 
@@ -2346,7 +2401,6 @@ export function LeaderboardManager() {
             </div>
           </aside>
         </div>
-      </div>
 
       {toast && (
         <div className="pointer-events-none fixed inset-x-3 top-3 z-[90] flex justify-end sm:left-auto sm:right-4">

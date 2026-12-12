@@ -53,8 +53,8 @@ export function isLeaderboardTiebreaker(value: unknown): value is LeaderboardTie
   return value === 'KILLS' || value === 'BOOYAH';
 }
 
-/** Every mode always exposes at least Day 1 and Day 2 tabs. */
-export const MIN_LEADERBOARD_DAY_COUNT = 2;
+/** A mode always has at least one day; the manager can expose an empty Day 2 tab. */
+export const MIN_LEADERBOARD_DAY_COUNT = 1;
 
 export function normalizeMatchDay(value: unknown): number {
   const day = Math.floor(finiteNumber(value, 1));

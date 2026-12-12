@@ -15,6 +15,7 @@ const SHEET_NAMES = {
   LB_RESULTS: 'LB_Results',
   LB_SCORING: 'LB_Scoring',
   LB_HISTORY: 'LB_History',
+  LB_DAYS: 'LB_Days',
 };
 
 const LEADERBOARD_MODES = ['SOLO', 'DUO', 'SQUAD'];
@@ -117,6 +118,13 @@ const HEADERS = {
     'new_values_json',
     'timestamp',
   ],
+  [SHEET_NAMES.LB_DAYS]: [
+    'mode',
+    'day',
+    'created_time',
+    'updated_time',
+    'updated_by',
+  ],
 };
 
 function setupTournamentSheets() {
@@ -200,13 +208,14 @@ function setupLeaderboardSheets() {
 }
 
 /**
- * Creates the default scoring row and one draft match for each mode when the
- * new leaderboard tabs are empty. Safe to run repeatedly.
+ * Creates default scoring, days, and matches once; scoring defaults are
+ * repaired on later runs without recreating intentionally deleted days.
  */
 function seedLeaderboardDefaults_() {
   const ss = SpreadsheetApp.getActiveSpreadsheet();
   const scoringSheet = ss.getSheetByName(SHEET_NAMES.LB_SCORING);
   const matchesSheet = ss.getSheetByName(SHEET_NAMES.LB_MATCHES);
+  const daysSheet = ss.getSheetByName(SHEET_NAMES.LB_DAYS);
   const now = new Date().toISOString();
 
   if (scoringSheet) {
@@ -236,30 +245,70 @@ function seedLeaderboardDefaults_() {
     }
   }
 
-  if (matchesSheet) {
-    const rows = matchesSheet.getDataRange().getValues();
-    const modesWithMatches = {};
-    for (let i = 1; i < rows.length; i++) {
-      modesWithMatches[String(rows[i][1] || '').toUpperCase()] = true;
-    }
-    const newRows = [];
-    LEADERBOARD_MODES.forEach((mode) => {
-      if (!modesWithMatches[mode]) {
-        newRows.push([
-          'LBM-' + generateRandomHex_(5).toUpperCase(),
-          mode,
-          1,
-          'Bermuda',
-          'DRAFT',
-          now,
-          now,
-          'SYSTEM_INIT',
-          1,
-        ]);
-      }
+  if (daysSheet) {
+    const dayRows = daysSheet.getDataRange().getValues();
+    const initialized = dayRows.some(function (row, index) {
+      return index > 0 && String(row[0] || '') === '__SYSTEM__';
     });
-    if (newRows.length) {
-      matchesSheet.getRange(matchesSheet.getLastRow() + 1, 1, newRows.length, 9).setValues(newRows);
+
+    if (!initialized) {
+      const matchRows = matchesSheet ? matchesSheet.getDataRange().getValues() : [];
+      const maxDayByMode = {};
+      LEADERBOARD_MODES.forEach(function (mode) { maxDayByMode[mode] = 2; });
+      for (let i = 1; i < matchRows.length; i++) {
+        const mode = normalizeLeaderboardMode_(matchRows[i][1]);
+        if (mode) {
+          maxDayByMode[mode] = Math.max(
+            maxDayByMode[mode],
+            normalizeLeaderboardDay_(matchRows[i][8])
+          );
+        }
+      }
+
+      const existingDays = {};
+      for (let i = 1; i < dayRows.length; i++) {
+        const mode = normalizeLeaderboardMode_(dayRows[i][0]);
+        if (mode) existingDays[mode + ':' + normalizeLeaderboardDay_(dayRows[i][1])] = true;
+      }
+      const initialDays = [];
+      LEADERBOARD_MODES.forEach(function (mode) {
+        for (let day = 1; day <= maxDayByMode[mode]; day++) {
+          if (!existingDays[mode + ':' + day]) {
+            initialDays.push([mode, day, now, now, 'SYSTEM_INIT']);
+          }
+        }
+      });
+      if (initialDays.length) {
+        daysSheet.getRange(daysSheet.getLastRow() + 1, 1, initialDays.length, 5).setValues(initialDays);
+      }
+      daysSheet.appendRow(['__SYSTEM__', 0, now, now, 'SYSTEM_INIT']);
+
+      if (matchesSheet) {
+        const modesWithMatches = {};
+        for (let i = 1; i < matchRows.length; i++) {
+          const mode = normalizeLeaderboardMode_(matchRows[i][1]);
+          if (mode) modesWithMatches[mode] = true;
+        }
+        const newRows = [];
+        LEADERBOARD_MODES.forEach(function (mode) {
+          if (!modesWithMatches[mode]) {
+            newRows.push([
+              'LBM-' + generateRandomHex_(5).toUpperCase(),
+              mode,
+              1,
+              'Bermuda',
+              'DRAFT',
+              now,
+              now,
+              'SYSTEM_INIT',
+              1,
+            ]);
+          }
+        });
+        if (newRows.length) {
+          matchesSheet.getRange(matchesSheet.getLastRow() + 1, 1, newRows.length, 9).setValues(newRows);
+        }
+      }
     }
   }
 }
@@ -399,6 +448,10 @@ function doPost(e) {
         return jsonResponse_(handleManagerSetLeaderboardMatchStatus_(body.sessionToken, payload));
       case 'manager.deleteLeaderboardMatch':
         return jsonResponse_(handleManagerDeleteLeaderboardMatch_(body.sessionToken, payload));
+      case 'manager.addLeaderboardDay':
+        return jsonResponse_(handleManagerAddLeaderboardDay_(body.sessionToken, payload));
+      case 'manager.deleteLeaderboardDay':
+        return jsonResponse_(handleManagerDeleteLeaderboardDay_(body.sessionToken, payload));
       case 'manager.saveLeaderboardScoring':
         return jsonResponse_(handleManagerSaveLeaderboardScoring_(body.sessionToken, payload));
       case 'manager.addLeaderboardEntry':
@@ -1476,6 +1529,184 @@ function handleManagerDeleteLeaderboardMatch_(sessionToken, payload) {
   }
 }
 
+function handleManagerAddLeaderboardDay_(sessionToken, payload) {
+  const session = requireManagerSession_(sessionToken);
+  const mode = normalizeLeaderboardMode_(payload.mode);
+  if (!mode) return { ok: false, error: 'Choose a valid game mode.' };
+
+  const lock = LockService.getScriptLock();
+  lock.waitLock(15000);
+  try {
+    ensureLeaderboardSheets_();
+    const sheet = SpreadsheetApp.getActiveSpreadsheet().getSheetByName(SHEET_NAMES.LB_DAYS);
+    const daysByMode = readLeaderboardDaysByMode_();
+    const currentDays = daysByMode[mode];
+    const nextDay = currentDays.length ? currentDays[currentDays.length - 1] + 1 : 1;
+    if (nextDay > 99) return { ok: false, error: 'A mode cannot have more than 99 days.' };
+
+    const now = new Date().toISOString();
+    sheet.appendRow([mode, nextDay, now, now, session.email]);
+    return {
+      ok: true,
+      data: {
+        leaderboard: buildManagerLeaderboardPayload_(session),
+        message: 'Day ' + nextDay + ' added.',
+      },
+    };
+  } finally {
+    lock.releaseLock();
+  }
+}
+
+function handleManagerDeleteLeaderboardDay_(sessionToken, payload) {
+  const session = requireManagerSession_(sessionToken);
+  const mode = normalizeLeaderboardMode_(payload.mode);
+  const day = Number(payload.day);
+  if (!mode) return { ok: false, error: 'Choose a valid game mode.' };
+  if (!Number.isInteger(day) || day < 1 || day > 99) {
+    return { ok: false, error: 'Choose a valid tournament day.' };
+  }
+
+  const lock = LockService.getScriptLock();
+  lock.waitLock(15000);
+  try {
+    ensureLeaderboardSheets_();
+    const ss = SpreadsheetApp.getActiveSpreadsheet();
+    const daysSheet = ss.getSheetByName(SHEET_NAMES.LB_DAYS);
+    const matchesSheet = ss.getSheetByName(SHEET_NAMES.LB_MATCHES);
+    const resultsSheet = ss.getSheetByName(SHEET_NAMES.LB_RESULTS);
+    const dayRows = daysSheet.getDataRange().getValues();
+    const dayExists = dayRows.some(function (row, index) {
+      return index > 0 &&
+        normalizeLeaderboardMode_(row[0]) === mode &&
+        normalizeLeaderboardDay_(row[1]) === day;
+    });
+    if (!dayExists) return { ok: false, error: 'Day ' + day + ' does not exist.' };
+
+    const matchRows = matchesSheet.getDataRange().getValues();
+    const resultRows = resultsSheet.getDataRange().getValues();
+    const deletedMatchIds = {};
+    const deletedMatches = [];
+    for (let i = 1; i < matchRows.length; i++) {
+      const rowMode = normalizeLeaderboardMode_(matchRows[i][1]);
+      const rowDay = normalizeLeaderboardDay_(matchRows[i][8]);
+      if (rowMode === mode && rowDay === day) {
+        const match = leaderboardMatchFromRow_(matchRows[i]);
+        deletedMatchIds[match.matchId] = true;
+        deletedMatches.push(match);
+      }
+    }
+
+    const resultsByMatch = {};
+    for (let i = 1; i < resultRows.length; i++) {
+      const matchId = String(resultRows[i][1] || '');
+      if (deletedMatchIds[matchId]) {
+        if (!resultsByMatch[matchId]) resultsByMatch[matchId] = [];
+        resultsByMatch[matchId].push(leaderboardResultFromRow_(resultRows[i]));
+      }
+    }
+
+    const keptMatches = [];
+    const modeMatches = [];
+    for (let i = 1; i < matchRows.length; i++) {
+      const row = matchRows[i];
+      const rowMode = normalizeLeaderboardMode_(row[1]);
+      if (rowMode === mode && normalizeLeaderboardDay_(row[8]) === day) continue;
+      if (rowMode === mode) {
+        const nextRow = row.slice(0, 9);
+        if (normalizeLeaderboardDay_(nextRow[8]) > day) {
+          nextRow[8] = normalizeLeaderboardDay_(nextRow[8]) - 1;
+          nextRow[6] = new Date().toISOString();
+          nextRow[7] = session.email;
+        }
+        modeMatches.push(nextRow);
+      } else {
+        keptMatches.push(row);
+      }
+    }
+    modeMatches.sort(function (a, b) { return Number(a[2]) - Number(b[2]); });
+    modeMatches.forEach(function (row, index) { row[2] = index + 1; });
+    writeSheetRows_(
+      matchesSheet,
+      keptMatches.concat(modeMatches),
+      HEADERS[SHEET_NAMES.LB_MATCHES].length
+    );
+
+    const keptResults = [];
+    for (let i = 1; i < resultRows.length; i++) {
+      if (!deletedMatchIds[String(resultRows[i][1] || '')]) keptResults.push(resultRows[i]);
+    }
+    writeSheetRows_(
+      resultsSheet,
+      keptResults,
+      HEADERS[SHEET_NAMES.LB_RESULTS].length
+    );
+
+    const now = new Date().toISOString();
+    const keptDays = [];
+    for (let i = 1; i < dayRows.length; i++) {
+      const row = dayRows[i];
+      if (String(row[0] || '') === '__SYSTEM__') {
+        keptDays.push(row);
+        continue;
+      }
+      const rowMode = normalizeLeaderboardMode_(row[0]);
+      if (rowMode !== mode) {
+        keptDays.push(row);
+        continue;
+      }
+      const rowDay = normalizeLeaderboardDay_(row[1]);
+      if (rowDay === day) continue;
+      if (rowDay > day) {
+        keptDays.push([rowMode, rowDay - 1, row[2], now, session.email]);
+      } else {
+        keptDays.push(row);
+      }
+    }
+    keptDays.sort(function (a, b) {
+      const aMode = normalizeLeaderboardMode_(a[0]);
+      const bMode = normalizeLeaderboardMode_(b[0]);
+      if (!aMode || !bMode) return aMode ? -1 : bMode ? 1 : 0;
+      if (aMode !== bMode) return LEADERBOARD_MODES.indexOf(aMode) - LEADERBOARD_MODES.indexOf(bMode);
+      return Number(a[1]) - Number(b[1]);
+    });
+    writeSheetRows_(daysSheet, keptDays, HEADERS[SHEET_NAMES.LB_DAYS].length);
+
+    deletedMatches.forEach(function (match) {
+      if (match.status === 'PUBLISHED') {
+        appendLeaderboardHistory_(
+          session,
+          mode,
+          'MATCH',
+          match.matchId,
+          'DELETE_PUBLISHED_MATCH',
+          { match: match, results: resultsByMatch[match.matchId] || [] },
+          {}
+        );
+      }
+    });
+    appendLeaderboardHistory_(
+      session,
+      mode,
+      'DAY',
+      'DAY-' + day,
+      'DELETE_DAY',
+      { day: day, deletedMatchIds: Object.keys(deletedMatchIds) },
+      {}
+    );
+
+    return {
+      ok: true,
+      data: {
+        leaderboard: buildManagerLeaderboardPayload_(session),
+        message: 'Day ' + day + ' and its matches were deleted. Later days were renumbered.',
+      },
+    };
+  } finally {
+    lock.releaseLock();
+  }
+}
+
 function handleManagerSaveLeaderboardScoring_(sessionToken, payload) {
   const session = requireManagerSession_(sessionToken);
   const lock = LockService.getScriptLock();
@@ -1729,6 +1960,7 @@ function ensureLeaderboardSheets_() {
     SHEET_NAMES.LB_RESULTS,
     SHEET_NAMES.LB_SCORING,
     SHEET_NAMES.LB_HISTORY,
+    SHEET_NAMES.LB_DAYS,
   ];
   names.forEach(function (name) {
     let sheet = ss.getSheetByName(name);
@@ -1829,9 +2061,32 @@ function buildManagerLeaderboardPayload_(session) {
     tournamentName: cfg.tournament_name || 'Baliadangi BOOYAH Cup R1',
     organizerName: cfg.organizer_name || 'Baliadangi BOOYAH Community',
     modes: data.modes,
+    daysByMode: readLeaderboardDaysByMode_(),
     availableTeams: getAvailableLeaderboardTeams_(data.modes),
     history: readLeaderboardHistory_(),
   };
+}
+
+function readLeaderboardDaysByMode_() {
+  const daysByMode = { SOLO: [], DUO: [], SQUAD: [] };
+  const sheet = SpreadsheetApp.getActiveSpreadsheet().getSheetByName(SHEET_NAMES.LB_DAYS);
+  if (!sheet) return daysByMode;
+
+  const seen = {};
+  const rows = sheet.getDataRange().getValues();
+  for (let i = 1; i < rows.length; i++) {
+    const mode = normalizeLeaderboardMode_(rows[i][0]);
+    if (!mode) continue;
+    const day = normalizeLeaderboardDay_(rows[i][1]);
+    if (!seen[mode + ':' + day]) {
+      daysByMode[mode].push(day);
+      seen[mode + ':' + day] = true;
+    }
+  }
+  LEADERBOARD_MODES.forEach(function (mode) {
+    daysByMode[mode].sort(function (a, b) { return a - b; });
+  });
+  return daysByMode;
 }
 
 function getApprovedLeaderboardTeams_() {

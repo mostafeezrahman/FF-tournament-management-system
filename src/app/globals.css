@@ -24,6 +24,116 @@ body {
   scrollbar-width: none;
 }
 
+.leaderboard-manager-font,
+.leaderboard-manager-font .font-booyah,
+.leaderboard-manager-font .font-display,
+.leaderboard-manager-font .font-sans {
+  font-family: var(--font-space-grotesk), sans-serif;
+}
+
+.leaderboard-manager-font button,
+.leaderboard-manager-font select,
+.leaderboard-manager-font input,
+.leaderboard-manager-font summary {
+  box-sizing: border-box;
+}
+
+.leaderboard-manager-font button {
+  min-height: 40px;
+}
+
+.leaderboard-manager-font select,
+.leaderboard-manager-font input {
+  min-height: 40px;
+}
+
+@media (max-width: 639px) {
+  .leaderboard-manager-font .lm-day-strip {
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    overscroll-behavior-inline: contain;
+  }
+
+  .leaderboard-manager-font .lm-day-strip > span,
+  .leaderboard-manager-font .lm-day-strip > button {
+    flex: 0 0 auto;
+  }
+
+  .leaderboard-manager-font .lm-day-strip > button {
+    min-height: 36px;
+    padding-inline: 0.625rem;
+  }
+
+  .leaderboard-manager-font .lm-match-strip {
+    width: 100%;
+  }
+
+  .leaderboard-manager-font .lm-match-settings {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .leaderboard-manager-font .lm-match-settings > label:first-child {
+    grid-column: 1 / -1;
+  }
+
+  .leaderboard-manager-font .lm-match-settings > label,
+  .leaderboard-manager-font .lm-match-settings > label select,
+  .leaderboard-manager-font .lm-match-settings > button,
+  .leaderboard-manager-font .lm-match-settings > span {
+    width: 100%;
+  }
+
+  .leaderboard-manager-font .lm-match-settings > button,
+  .leaderboard-manager-font .lm-match-settings > span {
+    min-height: 40px;
+    justify-content: center;
+  }
+
+  .leaderboard-manager-font .lm-match-actions {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .leaderboard-manager-font .lm-match-actions > button {
+    width: 100%;
+    justify-content: center;
+  }
+
+  .leaderboard-manager-font .lm-match-actions > span {
+    display: none;
+  }
+
+  .leaderboard-manager-font .lm-scoring-controls {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+
+  .leaderboard-manager-font .lm-scoring-controls > label,
+  .leaderboard-manager-font .lm-scoring-controls > label input,
+  .leaderboard-manager-font .lm-scoring-controls > button {
+    width: 100%;
+  }
+
+  .leaderboard-manager-font .lm-scoring-controls > button {
+    grid-column: 1 / -1;
+  }
+
+  .leaderboard-manager-font .lm-preview-days {
+    flex-wrap: nowrap;
+    justify-content: flex-start;
+    overflow-x: auto;
+    overscroll-behavior-inline: contain;
+  }
+
+  .leaderboard-manager-font .lm-preview-days > button {
+    flex: 0 0 auto;
+    min-height: 36px;
+    padding-inline: 0.625rem;
+    justify-content: center;
+  }
+}
+
 body[data-language='bn'] {
   font-family: 'Noto Sans Bengali', 'Hind Siliguri', 'Nirmala UI', 'Vrinda', sans-serif;
   line-height: 1.55;

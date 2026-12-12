@@ -175,7 +175,9 @@ function Podium({
       accent: 'text-zinc-200',
       label: '2ND',
       rankBg: 'from-zinc-300 to-zinc-500 text-black',
-      height: 'mt-3 sm:mt-8',
+      height: 'mt-3 min-h-[11rem] sm:mt-8 sm:min-h-[16rem]',
+      nameSize: 'text-sm sm:text-xl',
+      scoreSize: 'text-xl sm:text-3xl',
       icon: Medal,
     },
     {
@@ -187,7 +189,9 @@ function Podium({
       accent: 'text-trophy-400',
       label: '1ST',
       rankBg: 'from-amber-300 to-trophy-400 text-black',
-      height: 'pb-1 sm:pb-3',
+      height: 'min-h-[13rem] pb-1 sm:min-h-[19rem] sm:pb-3',
+      nameSize: 'text-base sm:text-2xl',
+      scoreSize: 'text-2xl sm:text-4xl',
       icon: Crown,
     },
     {
@@ -199,7 +203,9 @@ function Podium({
       accent: 'text-amber-500',
       label: '3RD',
       rankBg: 'from-amber-600 to-orange-700 text-white',
-      height: 'mt-5 sm:mt-12',
+      height: 'mt-5 min-h-[9.5rem] sm:mt-12 sm:min-h-[14rem]',
+      nameSize: 'text-[13px] sm:text-lg',
+      scoreSize: 'text-lg sm:text-2xl',
       icon: Medal,
     },
   ];
@@ -232,7 +238,7 @@ function Podium({
                 <div className="flex flex-col flex-1 justify-between">
                   {/* Team Name Only (Normal view) */}
                   <div className="my-2 sm:my-3 text-center sm:text-left">
-                    <p className="font-display text-sm sm:text-xl font-black uppercase tracking-wide text-white truncate drop-shadow-sm">
+                    <p className={`font-display ${card.nameSize} font-black uppercase tracking-wide text-white truncate drop-shadow-sm`}>
                       {standing.entryName}
                     </p>
                   </div>
@@ -240,7 +246,7 @@ function Podium({
                   {/* Score Section */}
                   <div className="mt-1 pt-1.5 sm:pt-2 border-t border-white/10 flex flex-col sm:flex-row sm:items-end justify-between gap-1">
                     <div>
-                      <span className={`font-booyah text-lg sm:text-3xl leading-none tracking-tight ${card.accent} drop-shadow-[0_2px_10px_rgba(0,0,0,0.8)]`}>
+                      <span className={`font-booyah ${card.scoreSize} leading-none tracking-tight ${card.accent} drop-shadow-[0_2px_10px_rgba(0,0,0,0.8)]`}>
                         <CountUpPoints value={standing.totalPoints} />
                       </span>
                       <span className="ml-0.5 text-[9px] sm:text-[10px] font-bold uppercase tracking-wider text-zinc-500">

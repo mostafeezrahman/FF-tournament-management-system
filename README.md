@@ -47,7 +47,7 @@ The website is built with **Next.js 16** (App Router, TypeScript, Tailwind CSS).
 
 ## Current Verified State
 
-As of **2 December 2026**, the following has been verified against the live deployment:
+As of **12 December 2026**, the following has been verified in the source and production build:
 
 | Check | Result |
 | --- | --- |
@@ -61,6 +61,7 @@ As of **2 December 2026**, the following has been verified against the live depl
 | TypeScript typecheck | **Passes** |
 | ESLint | **0 errors**, a few warnings deferred to the UI pass |
 | `npm audit` | **0 vulnerabilities** |
+| Leaderboard manager | Font scope, day controls, match controls, and production build verified |
 | Live tournament status | `registration_status = SETUP` |
 
 > **Important:** the working Apps Script deployment is authenticated, but it may be running an **older copy** of `apps-script/Code.gs`. After any backend change, paste the latest `Code.gs` into the editor and deploy a **new version of the existing deployment** so the `/exec` URL stays the same. This README documents the source in this repository, which is the intended latest behavior.
@@ -1228,6 +1229,24 @@ Text areas:
 
 Saving writes all submitted fields. The form is populated from the sheet, so refreshing shows the current values. If a key is missing from the sheet, the backend appends it.
 
+### Leaderboard tab
+
+Select the **Leaderboard** tab in `/manager` to manage tournament results. The standalone `/manager/leaderboard` manager route has been removed. The public `/leaderboard` page remains available to visitors:
+
+- Switch between SOLO, DUO, and SQUAD modes.
+- Add or delete tournament days from the Day tab strip.
+- Add or delete matches inside the active day.
+- Select a match map and assign the match to a tournament day.
+- Add registered or manual entries to the match and record placements and kills.
+- Save draft results, publish or unpublish a match, and reload values from Google Sheets.
+- Edit placement points, kill point, BOOYAH bonus, penalty, and tiebreakers.
+- View the live standings preview for the active day or all matches.
+- Review leaderboard audit history for published-match and scoring changes.
+
+The leaderboard manager uses Space Grotesk for readable controls. Display fonts such as Moonscape remain unchanged on the other public and manager pages.
+
+Days are stored separately from matches, so empty days can be added or deleted. Deleting any day also deletes its matches and results, records published-match deletions in the audit history, and renumbers later days and matches. Deleting a day may leave a mode with no matches; add a day and then a match to start it again. Deploy the updated `apps-script/Code.gs` before using day management so the `LB_Days` sheet and day actions are available.
+
 ### Audit Logs tab
 
 Displays the most recent 40 entries with time, manager, action, target, and details. Useful for answering “who approved this?” and “when did the room change?”.
@@ -1946,7 +1965,7 @@ Look for:
 5. **No email/SMS notifications.** Players must check the site for approval.
 6. **No refunds or partial payments.** A rejected claim is simply marked rejected.
 7. **One room record.** The schema supports one room ID/password and one release time, not multiple matches or rounds.
-8. **No brackets, fixtures, scores, or leaderboards.** This is a registration and room-credential portal, not a full tournament engine.
+8. **No automated bracket seeding or match scheduling engine.** Brackets and scheduling require manual organizer workflows; leaderboard matches and live standings are already supported.
 9. **No pagination.** The dashboard loads all teams in one response; fine for community-scale events, not for thousands of teams.
 10. **No explicit CSRF token.** `SameSite=Strict` and same-origin JSON are the current mitigation.
 11. **CSP allows inline scripts/styles.** Required by the current Next.js setup; nonce-based CSP would be tighter.
