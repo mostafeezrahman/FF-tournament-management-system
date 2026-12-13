@@ -1,13 +1,18 @@
 import { NextResponse } from 'next/server';
-import { getPublicLeaderboardCached } from '@/lib/leaderboardServer';
+import { getPublicLeaderboardCached, getPublicLeaderboardFresh } from '@/lib/leaderboardServer';
 
 export const dynamic = 'force-dynamic';
 
-export async function GET() {
-  const result = await getPublicLeaderboardCached();
+export async function GET(request: Request) {
+  const fresh = new URL(request.url).searchParams.get('fresh') === '1';
+  const result = fresh
+    ? await getPublicLeaderboardFresh()
+    : await getPublicLeaderboardCached();
   return NextResponse.json(result, {
     status: result.ok ? 200 : 502,
-    headers: result.ok
+    headers: fresh
+      ? { 'Cache-Control': 'no-store' }
+      : result.ok
       ? {
           'Cache-Control': 'public, max-age=0, s-maxage=5, stale-while-revalidate=10',
         }

@@ -4,6 +4,7 @@ import { Navbar } from '@/components/Navbar';
 import { LeaderboardLive } from '@/components/leaderboard/LeaderboardLive';
 import { getPublicConfigResponse } from '@/lib/publicConfig';
 import { getPublicLeaderboardCached } from '@/lib/leaderboardServer';
+import { isLeaderboardRealtimeConfigured } from '@/lib/leaderboardRealtimeServer';
 import type { Locale } from '@/lib/i18n';
 
 export const dynamic = 'force-dynamic';
@@ -32,6 +33,7 @@ export default async function LeaderboardPage() {
       <main>
         <LeaderboardLive
           initialSnapshot={leaderboardResult.ok ? leaderboardResult.data ?? null : null}
+          realtimeEnabled={isLeaderboardRealtimeConfigured()}
           initialError={
             leaderboardResult.ok
               ? null

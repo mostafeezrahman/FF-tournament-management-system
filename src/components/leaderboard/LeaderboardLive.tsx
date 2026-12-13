@@ -8,11 +8,13 @@ import {
   LEADERBOARD_MODES,
   type PublicLeaderboardSnapshot,
 } from '@/lib/leaderboardTypes';
+import { LEADERBOARD_REALTIME_CHANNEL, LEADERBOARD_REALTIME_EVENT } from '@/lib/leaderboardRealtime';
 import { LeaderboardView } from './LeaderboardView';
 
 type LeaderboardLiveProps = {
   initialSnapshot: PublicLeaderboardSnapshot | null;
   initialError: string | null;
+  realtimeEnabled: boolean;
 };
 
 const POLL_INTERVAL_MS = 8_000;
@@ -38,6 +40,34 @@ function isRecord(value: unknown): value is Record<string, unknown> {
   return Boolean(value) && typeof value === 'object' && !Array.isArray(value);
 }
 
+function isPublicLeaderboardSnapshot(value: unknown): value is PublicLeaderboardSnapshot {
+  if (
+    !isRecord(value) ||
+    typeof value.tournamentName !== 'string' ||
+    typeof value.organizerName !== 'string' ||
+    typeof value.generatedAt !== 'string'
+  ) {
+    return false;
+  }
+  const modes = value.modes;
+  if (!isRecord(modes)) return false;
+
+  return LEADERBOARD_MODES.every((mode) => {
+    const modeData = modes[mode];
+    return (
+      isRecord(modeData) &&
+      modeData.mode === mode &&
+      typeof modeData.hasPublishedMatches === 'boolean' &&
+      typeof modeData.publishedMatchCount === 'number' &&
+      Array.isArray(modeData.standings) &&
+      Array.isArray(modeData.topFraggers) &&
+      Array.isArray(modeData.matches) &&
+      isRecord(modeData.scoring) &&
+      typeof modeData.lastUpdated === 'string'
+    );
+  });
+}
+
 function formatClock(value?: string | null): string | null {
   if (!value) return null;
   const date = new Date(value);
@@ -51,7 +81,11 @@ function formatClock(value?: string | null): string | null {
   }).format(date);
 }
 
-export function LeaderboardLive({ initialSnapshot, initialError }: LeaderboardLiveProps) {
+export function LeaderboardLive({
+  initialSnapshot,
+  initialError,
+  realtimeEnabled,
+}: LeaderboardLiveProps) {
   const [snapshot, setSnapshot] = useState<PublicLeaderboardSnapshot | null>(initialSnapshot);
   const [preferredMode, setPreferredMode] = useState<GameMode>(() => firstAvailableMode(initialSnapshot));
   const [error, setError] = useState<string | null>(initialError);
@@ -108,10 +142,11 @@ export function LeaderboardLive({ initialSnapshot, initialError }: LeaderboardLi
     setSnapshot(next);
   }, []);
 
-  const fetchLeaderboard = useCallback(async () => {
+  const fetchLeaderboard = useCallback(async (fresh = false) => {
     setRefreshing(true);
     try {
-      const response = await fetch('/api/public/leaderboard', { cache: 'no-store' });
+      const endpoint = fresh ? '/api/public/leaderboard?fresh=1' : '/api/public/leaderboard';
+      const response = await fetch(endpoint, { cache: 'no-store' });
       const payload: unknown = await response.json().catch(() => null);
 
       if (!response.ok || !isRecord(payload) || payload.ok !== true || !isRecord(payload.data)) {
@@ -149,7 +184,7 @@ export function LeaderboardLive({ initialSnapshot, initialError }: LeaderboardLi
 
     const handleVisibilityChange = () => {
       if (document.visibilityState === 'visible') {
-        void fetchLeaderboard();
+        void fetchLeaderboard(true);
       }
     };
 
@@ -160,6 +195,49 @@ export function LeaderboardLive({ initialSnapshot, initialError }: LeaderboardLi
       document.removeEventListener('visibilitychange', handleVisibilityChange);
     };
   }, [fetchLeaderboard, initialSnapshot]);
+
+  useEffect(() => {
+    if (!realtimeEnabled) return;
+
+    let active = true;
+    let closeConnection: (() => void) | null = null;
+
+    void import('ably')
+      .then(({ Realtime }) => {
+        if (!active) return;
+
+        const client = new Realtime({ authUrl: '/api/realtime/leaderboard-token' });
+        const channel = client.channels.get(LEADERBOARD_REALTIME_CHANNEL);
+        const handleUpdate = (message: { data?: unknown }) => {
+          if (isPublicLeaderboardSnapshot(message.data)) {
+            applySnapshot(message.data);
+            setUpdatedAt(message.data.generatedAt);
+            setError(null);
+          } else {
+            void fetchLeaderboard(true);
+          }
+        };
+
+        void channel.subscribe(LEADERBOARD_REALTIME_EVENT, handleUpdate).catch((error: unknown) => {
+          console.error('Unable to subscribe to Ably leaderboard updates; polling remains active.', error);
+        });
+        closeConnection = () => {
+          channel.unsubscribe(LEADERBOARD_REALTIME_EVENT, handleUpdate);
+          void channel.detach();
+          client.close();
+        };
+      })
+      .catch((error: unknown) => {
+        if (active) {
+          console.error('Unable to load Ably; polling remains active.', error);
+        }
+      });
+
+    return () => {
+      active = false;
+      closeConnection?.();
+    };
+  }, [applySnapshot, fetchLeaderboard, realtimeEnabled]);
 
   useEffect(() => {
     if (Object.keys(flashingEntryIds).length === 0) return;

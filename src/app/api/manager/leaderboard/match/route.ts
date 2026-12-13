@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { callAppsScript, getManagerTokenFromCookies } from '@/lib/appsScript';
 import { invalidatePublicLeaderboardCache } from '@/lib/leaderboardServer';
+import { publishLeaderboardUpdate } from '@/lib/leaderboardRealtimeServer';
 import { readJsonObject } from '@/lib/api';
 import type { LeaderboardMutationResult } from '@/lib/leaderboardTypes';
 
@@ -18,6 +19,12 @@ export async function POST(req: NextRequest) {
     body,
     { sessionToken: token }
   );
-  if (result.ok) invalidatePublicLeaderboardCache();
+  if (result.ok) {
+    if (result.data?.match?.status === 'PUBLISHED') {
+      await publishLeaderboardUpdate(result.data.leaderboard);
+    } else {
+      invalidatePublicLeaderboardCache();
+    }
+  }
   return NextResponse.json(result, { status: result.ok ? 200 : 400 });
 }

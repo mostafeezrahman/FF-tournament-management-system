@@ -350,10 +350,12 @@ Example: approving a payment.
 
 ### What happens in real time
 
-There is no websocket, background worker, or polling loop. “Live” means each request re-reads the current sheet state:
+The public leaderboard uses Ably WebSocket push when `ABLY_API_KEY` is configured, with an 8-second polling fallback. Without Ably it continues to update automatically by polling:
 
 - The homepage and `/register` are `force-dynamic`, so every page request calls `public.getConfig` and shows the latest sheet values.
-- Public API responses are not cached by the browser or Next.js (`cache: 'no-store'` on the upstream call).
+- Apps Script reads bypass the Next.js fetch cache. The normal public leaderboard route uses a brief shared-cache window; event-driven snapshots bypass it.
+- Successful Control Room leaderboard changes publish a sanitized, published-only snapshot to connected leaderboard pages. Draft matches remain hidden.
+- Direct Google Sheets changes do not emit push events; the polling fallback picks them up automatically.
 - The manager dashboard loads once on mount, then updates when the organizer clicks refresh or performs an action.
 - A new registration becomes visible to managers on their next refresh.
 - An approval or rejection becomes visible to the player on their next status lookup.
@@ -485,6 +487,7 @@ All variables are **server-only**. Do not prefix them with `NEXT_PUBLIC_`.
 | `APPS_SCRIPT_URL` | Yes | Next.js server | Full Apps Script Web App URL ending in `/exec`. Must contain the **deployment ID** (`AKfycb...`), not the Script ID. |
 | `APPS_SCRIPT_INTERNAL_SECRET` | Yes | Next.js server | Sent to Apps Script as `internalSecret`. Must exactly equal the Script Property `INTERNAL_API_SECRET`. |
 | `COOKIE_SIGNING_SECRET` | Yes in production | Next.js server | HMAC key for the manager session cookie. Never sent to Google. |
+| `ABLY_API_KEY` | No | Next.js server | Enables leaderboard WebSocket push. Keep private; client tokens are restricted to subscribe on the public leaderboard channel. Without it, the 8-second polling fallback remains active. |
 
 ### Rules that prevent most outages
 
@@ -498,6 +501,7 @@ All variables are **server-only**. Do not prefix them with `NEXT_PUBLIC_`.
   Run it twice.
 - **Production hosts need their own values.** A Vercel deployment does not read your local `.env.local`.
 - **Never commit `.env.local`.** Only `.env.example` belongs in Git.
+- For Ably, create a server API key restricted to `publish` and `subscribe` on `bbc-leaderboard-public`, then set it as `ABLY_API_KEY` locally and in Vercel. The website issues browser tokens with `subscribe` permission only.
 
 ### What is safe to expose
 
@@ -508,6 +512,7 @@ All variables are **server-only**. Do not prefix them with `NEXT_PUBLIC_`.
 | Script ID (`1pqb...`) | Generally yes | Identifies the project; not a secret |
 | `APPS_SCRIPT_INTERNAL_SECRET` | **No** | Grants API access |
 | `COOKIE_SIGNING_SECRET` | **No** | Allows forging manager cookies |
+| `ABLY_API_KEY` | **No** | Server-side Ably publish/token key |
 | Manager password | **No** | — |
 | Spreadsheet contents | **No** | Contains phone numbers and payment data |
 
@@ -535,12 +540,13 @@ Copy the template:
 Copy-Item .env.example .env.local
 ```
 
-Then edit `.env.local` and fill all three values. Example shape (placeholders only):
+Then edit `.env.local` and fill the required values. Add `ABLY_API_KEY` if you want WebSocket updates locally:
 
 ```dotenv
 APPS_SCRIPT_URL=https://script.google.com/macros/s/REPLACE_WITH_DEPLOYMENT_ID/exec
 APPS_SCRIPT_INTERNAL_SECRET=replace_with_a_long_random_secret
 COOKIE_SIGNING_SECRET=replace_with_another_long_random_secret
+ABLY_API_KEY=
 ```
 
 ### 3. Prepare the Google side
@@ -1797,6 +1803,7 @@ This is the generic wrapper for an unhandled exception. Open **Executions** and 
    - `APPS_SCRIPT_URL`
    - `APPS_SCRIPT_INTERNAL_SECRET`
    - `COOKIE_SIGNING_SECRET`
+   - `ABLY_API_KEY` (optional; enables instant leaderboard pushes)
 5. Deploy.
 6. Open the deployed site and run the live checks:
    ```bash

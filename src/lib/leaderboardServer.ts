@@ -10,6 +10,30 @@ const PUBLIC_CACHE_TTL_MS = 5_000;
 let cachedSnapshot: { data: PublicLeaderboardSnapshot; expiresAt: number } | null = null;
 let inFlight: Promise<AppsScriptResponse<PublicLeaderboardSnapshot>> | null = null;
 
+async function fetchPublicLeaderboard(): Promise<AppsScriptResponse<PublicLeaderboardSnapshot>> {
+  const result = await callAppsScript<LeaderboardRawData>('public.getLeaderboard');
+  if (!result.ok || !result.data) {
+    return {
+      ok: false,
+      error: result.error || 'Unable to load the public leaderboard.',
+      code: result.code || 'LEADERBOARD_FETCH_FAILED',
+    };
+  }
+
+  const snapshot = buildPublicLeaderboard(result.data);
+  cachedSnapshot = {
+    data: snapshot,
+    expiresAt: Date.now() + PUBLIC_CACHE_TTL_MS,
+  };
+  return { ok: true, data: snapshot };
+}
+
+export async function getPublicLeaderboardFresh(): Promise<
+  AppsScriptResponse<PublicLeaderboardSnapshot>
+> {
+  return fetchPublicLeaderboard();
+}
+
 /**
  * Caches the public read for a few seconds per server instance. Vercel also
  * receives matching Cache-Control headers from /api/public/leaderboard, so a
@@ -25,23 +49,7 @@ export async function getPublicLeaderboardCached(): Promise<
 
   if (inFlight) return inFlight;
 
-  inFlight = (async () => {
-    const result = await callAppsScript<LeaderboardRawData>('public.getLeaderboard');
-    if (!result.ok || !result.data) {
-      return {
-        ok: false,
-        error: result.error || 'Unable to load the public leaderboard.',
-        code: result.code || 'LEADERBOARD_FETCH_FAILED',
-      };
-    }
-
-    const snapshot = buildPublicLeaderboard(result.data);
-    cachedSnapshot = {
-      data: snapshot,
-      expiresAt: Date.now() + PUBLIC_CACHE_TTL_MS,
-    };
-    return { ok: true, data: snapshot };
-  })().finally(() => {
+  inFlight = fetchPublicLeaderboard().finally(() => {
     inFlight = null;
   });
 
