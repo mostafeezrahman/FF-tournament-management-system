@@ -1,20 +1,57 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { callAppsScript } from '@/lib/appsScript';
-import { RegistrationSubmission, validateRegistrationPayload } from '@/lib/validation';
+import type { PlayerEntry } from '@/lib/types';
+import { validateRegistrationPayload } from '@/lib/validation';
+import type { RegistrationSubmission } from '@/lib/validation';
+import { createRegistrationIssue, playerCountForMode } from '@/lib/validation/registration';
+
+function isPlayerSubmission(value: unknown): value is PlayerEntry {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) return false;
+  const player = value as Record<string, unknown>;
+  return typeof player.name === 'string' && typeof player.uid === 'string';
+}
+
+function isRegistrationSubmission(value: unknown): value is RegistrationSubmission {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) return false;
+  const body = value as Record<string, unknown>;
+  return (
+    ['SOLO', 'DUO', 'SQUAD'].includes(String(body.mode)) &&
+    typeof body.teamName === 'string' &&
+    typeof body.leaderName === 'string' &&
+    typeof body.leaderPhone === 'string' &&
+    Array.isArray(body.players) &&
+    body.players.every(isPlayerSubmission) &&
+    (body.subName === undefined || typeof body.subName === 'string') &&
+    (body.subUid === undefined || typeof body.subUid === 'string') &&
+    (body.paymentMethod === 'BKASH' || body.paymentMethod === 'NAGAD') &&
+    typeof body.senderPhone === 'string' &&
+    typeof body.transactionId === 'string' &&
+    typeof body.amount === 'number' &&
+    typeof body.rulebookAccepted === 'boolean'
+  );
+}
 
 export async function POST(req: NextRequest) {
-  try {
-    const body = (await req.json()) as RegistrationSubmission;
-    const validationError = validateRegistrationPayload(body);
-    if (validationError) {
-      return NextResponse.json({ ok: false, error: validationError }, { status: 400 });
-    }
-
-    const clientIp = req.headers.get('x-forwarded-for')?.split(',')[0]?.trim() || 'unknown';
-    const result = await callAppsScript('public.register', body as unknown as Record<string, unknown>, { clientIp });
-
-    return NextResponse.json(result, { status: result.ok ? 200 : 400 });
-  } catch {
+  const rawBody: unknown = await req.json().catch(() => null);
+  if (!isRegistrationSubmission(rawBody)) {
     return NextResponse.json({ ok: false, error: 'Malformed registration request.' }, { status: 400 });
   }
+
+  const body = rawBody;
+  const issues = validateRegistrationPayload(body);
+  if (body.players.length > playerCountForMode(body.mode)) {
+    issues.unshift(createRegistrationIssue('mode', 'PLAYER_COUNT', 'en'));
+  }
+  if (issues.length > 0) {
+    return NextResponse.json(
+      { ok: false, error: issues[0].message, errors: issues },
+      { status: 400 }
+    );
+  }
+
+  const clientIp = req.headers.get('x-forwarded-for')?.split(',')[0]?.trim() || 'unknown';
+  const result = await callAppsScript('public.register', body as unknown as Record<string, unknown>, { clientIp });
+
+  const status = result.ok ? 200 : result.errors?.length ? 400 : 502;
+  return NextResponse.json(result, { status });
 }

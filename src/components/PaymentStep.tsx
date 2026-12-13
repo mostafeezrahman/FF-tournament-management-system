@@ -19,6 +19,10 @@ import {
 } from 'lucide-react';
 import { GameMode, normalizeWalletNumber, PaymentMethod, PublicTournamentConfig } from '@/lib/types';
 import { isValidTrxId, normalizeBdPhone } from '@/lib/validation';
+import {
+  getRegistrationIssueMessage,
+  type RegistrationIssue,
+} from '@/lib/validation/registration';
 import { getSupportLinks, SupportIcon } from './TournamentRulesPayment';
 import styles from './PaymentStep.module.css';
 import { translate } from '@/lib/i18n';
@@ -34,11 +38,14 @@ interface PaymentStepProps {
   senderPhone: string;
   transactionId: string;
   error: string | null;
+  fieldErrors: Record<string, RegistrationIssue>;
+  touchedFields: Set<string>;
   submitting: boolean;
   rulebookAccepted: boolean;
   onPaymentMethodChange: (method: PaymentMethod) => void;
   onSenderPhoneChange: (value: string) => void;
   onTransactionIdChange: (value: string) => void;
+  onPaymentFieldBlur: (field: 'senderPhone' | 'transactionId') => void;
   onClearError: () => void;
   onRulebookAcceptedChange: (accepted: boolean) => void;
   onBack: () => void;
@@ -91,11 +98,14 @@ export function PaymentStep({
   senderPhone,
   transactionId,
   error,
+  fieldErrors,
+  touchedFields,
   submitting,
   rulebookAccepted,
   onPaymentMethodChange,
   onSenderPhoneChange,
   onTransactionIdChange,
+  onPaymentFieldBlur,
   onClearError,
   onRulebookAcceptedChange,
   onBack,
@@ -124,6 +134,26 @@ export function PaymentStep({
   const trxStarted = transactionId.trim().length > 0;
   const senderReady = Boolean(normalizeBdPhone(senderPhone));
   const trxReady = isValidTrxId(transactionId);
+  const paymentMethodError =
+    touchedFields.has('paymentMethod') && fieldErrors.paymentMethod
+      ? getRegistrationIssueMessage(fieldErrors.paymentMethod.code, locale)
+      : undefined;
+  const senderError =
+    touchedFields.has('senderPhone') && fieldErrors.senderPhone
+      ? getRegistrationIssueMessage(fieldErrors.senderPhone.code, locale)
+      : undefined;
+  const transactionError =
+    touchedFields.has('transactionId') && fieldErrors.transactionId
+      ? getRegistrationIssueMessage(fieldErrors.transactionId.code, locale)
+      : undefined;
+  const rulebookError =
+    touchedFields.has('rulebookAccepted') && fieldErrors.rulebookAccepted
+      ? getRegistrationIssueMessage(fieldErrors.rulebookAccepted.code, locale)
+      : undefined;
+  const amountError =
+    touchedFields.has('amount') && fieldErrors.amount
+      ? getRegistrationIssueMessage(fieldErrors.amount.code, locale)
+      : undefined;
   const supportLinks = getSupportLinks(config.contactInfo);
   const paymentInstructions =
     (locale === 'bn' ? config.paymentInstructionsBn || '' : config.paymentInstructions || '').trim() ||
@@ -229,7 +259,13 @@ export function PaymentStep({
             </div>
           </div>
 
-          <div className={styles.feePlate}>
+          <div
+            id="amount"
+            className={styles.feePlate}
+            role="group"
+            tabIndex={-1}
+            aria-describedby={amountError ? 'amount-error' : undefined}
+          >
             <span className={styles.feeLabel}>{t('Entry fee')}</span>
             <div className={styles.feeAmount}>
               <span className={styles.currency} aria-hidden="true">
@@ -238,6 +274,12 @@ export function PaymentStep({
               <span className={styles.feeNumber}>{feeLabel}</span>
             </div>
             <span className={styles.feeUnit}>{t('BDT · per {who}', { who: mode === 'SOLO' ? 'player' : 'team' })}</span>
+            {amountError && (
+              <span id="amount-error" role="alert" className={styles.inlineError}>
+                <AlertTriangle aria-hidden="true" />
+                <span>{amountError}</span>
+              </span>
+            )}
           </div>
         </header>
 
@@ -260,7 +302,13 @@ export function PaymentStep({
           <p className={styles.instructionText}>{paymentInstructions}</p>
         </div>
 
-        <div className={styles.methodsStage}>
+        <div
+          id="payment-method-selection"
+          role="group"
+          tabIndex={-1}
+          aria-describedby={paymentMethodError ? 'payment-method-error' : undefined}
+          className={`${styles.methodsStage} ${paymentMethodError ? styles.methodsStageError : ''}`}
+        >
           <div className={styles.methods}>
             {WALLETS.map((wallet) => {
               const number = walletNumbers[wallet.id];
@@ -278,6 +326,7 @@ export function PaymentStep({
                 >
                   <button
                     type="button"
+                    id={selected ? 'payment-method' : undefined}
                     className={styles.methodButton}
                     onClick={() => handleWalletClick(wallet)}
                     aria-label={
@@ -286,6 +335,7 @@ export function PaymentStep({
                         : t('{wallet} personal number is not configured', { wallet: wallet.name })
                     }
                     aria-pressed={selected}
+                    aria-describedby={selected && paymentMethodError ? 'payment-method-error' : undefined}
                   >
                     <span className={styles.methodLogoWrap}>
                       <Image
@@ -336,6 +386,12 @@ export function PaymentStep({
             })}
           </div>
         </div>
+        {paymentMethodError && (
+          <p id="payment-method-error" role="alert" className={styles.inlineError}>
+            <AlertTriangle aria-hidden="true" />
+            <span>{paymentMethodError}</span>
+          </p>
+        )}
 
         {copyError && (
           <p className={styles.copyNotice} role="alert">
@@ -404,6 +460,8 @@ export function PaymentStep({
               type="checkbox"
               required
               checked={rulebookAccepted}
+              aria-invalid={Boolean(rulebookError)}
+              aria-describedby={rulebookError ? 'rulebook-agreement-error' : undefined}
               onChange={(event) => {
                 onRulebookAcceptedChange(event.target.checked);
                 onClearError();
@@ -423,6 +481,12 @@ export function PaymentStep({
               {locale === 'bn' ? ' পড়েছি এবং মানছি' : ''}
             </span>
           </label>
+          {rulebookError && (
+            <p id="rulebook-agreement-error" role="alert" className={styles.inlineError}>
+              <AlertTriangle aria-hidden="true" />
+              <span>{rulebookError}</span>
+            </p>
+          )}
 
           <div className={styles.fieldGrid}>
             <label className={styles.field} htmlFor="payment-sender-phone">
@@ -433,24 +497,28 @@ export function PaymentStep({
               <input
                 id="payment-sender-phone"
                 type="tel"
-                inputMode="tel"
                 autoComplete="tel"
-                maxLength={14}
+                inputMode="numeric"
+                maxLength={11}
                 value={senderPhone}
                 onChange={(event) => {
-                  onSenderPhoneChange(event.target.value);
+                  onSenderPhoneChange(event.target.value.replace(/\D/g, '').slice(0, 11));
                   onClearError();
                 }}
-                onBlur={(event) => {
-                  const normalized = normalizeBdPhone(event.target.value);
-                  if (normalized) onSenderPhoneChange(normalized);
-                }}
+                onBlur={() => onPaymentFieldBlur('senderPhone')}
                 placeholder="01XXXXXXXXX"
-                aria-describedby="payment-sender-help"
+                aria-invalid={Boolean(senderError)}
+                aria-describedby={`payment-sender-help${senderError ? ' payment-sender-phone-error' : ''}`}
               />
               <span id="payment-sender-help" className={styles.fieldHint}>
                 {senderReady ? t('Valid sender number.') : t('The number that sent the money.')}
               </span>
+              {senderError && (
+                <span id="payment-sender-phone-error" role="alert" className={styles.inlineError}>
+                  <AlertTriangle aria-hidden="true" />
+                  <span>{senderError}</span>
+                </span>
+              )}
             </label>
 
             <label className={styles.field} htmlFor="payment-trx-id">
@@ -470,12 +538,23 @@ export function PaymentStep({
                   onTransactionIdChange(event.target.value.toUpperCase());
                   onClearError();
                 }}
+                onBlur={() => {
+                  onTransactionIdChange(transactionId.trim().toUpperCase());
+                  onPaymentFieldBlur('transactionId');
+                }}
                 placeholder="e.g., BHG78K9L2P"
-                aria-describedby="payment-trx-help"
+                aria-invalid={Boolean(transactionError)}
+                aria-describedby={`payment-trx-help${transactionError ? ' payment-trx-id-error' : ''}`}
               />
               <span id="payment-trx-help" className={styles.fieldHint}>
                 {trxReady ? t('TrxID format looks good.') : t('6–20 letters or numbers from the payment message.')}
               </span>
+              {transactionError && (
+                <span id="payment-trx-id-error" role="alert" className={styles.inlineError}>
+                  <AlertTriangle aria-hidden="true" />
+                  <span>{transactionError}</span>
+                </span>
+              )}
             </label>
           </div>
 

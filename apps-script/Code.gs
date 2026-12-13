@@ -433,6 +433,8 @@ function doPost(e) {
         return jsonResponse_(handlePublicGetNewsPreviewImage_(payload, clientIp));
       case 'public.checkRegistration':
         return jsonResponse_(handlePublicCheckRegistration_(payload, clientIp));
+      case 'public.checkRegistrationAvailability':
+        return jsonResponse_(handlePublicCheckRegistrationAvailability_(payload, clientIp));
       case 'public.register':
         return jsonResponse_(handlePublicRegister_(payload, clientIp));
       case 'public.lookupStatus':
@@ -611,6 +613,123 @@ function hasActiveRegistration_(rows, mode, leaderPhone) {
   return false;
 }
 
+function handlePublicCheckRegistrationAvailability_(payload, clientIp) {
+  checkRateLimit_('reg_availability_' + clientIp, 60, 600);
+
+  const mode = String(payload.mode || '').trim().toUpperCase();
+  const field = String(payload.field || '');
+  const value = String(payload.value || '');
+  if (!['SOLO', 'DUO', 'SQUAD'].includes(mode)) {
+    return registrationFailure_('mode', 'MODE_INVALID', 'Choose Solo, Duo, or Squad to continue.');
+  }
+
+  const cfg = getConfigMap_();
+  if (String(cfg.registration_status || 'OPEN').trim().toUpperCase() !== 'OPEN') {
+    return registrationFailure_('mode', 'REGISTRATION_CLOSED', 'Registration is closed.');
+  }
+  const enabledModes = (cfg.enabled_modes || '').split(',').map((item) => item.trim().toUpperCase());
+  if (!enabledModes.includes(mode)) {
+    return registrationFailure_('mode', 'MODE_DISABLED', 'This mode is not open for registration.');
+  }
+
+  const counts = getSlotCounts_();
+  const maxSlots = Number(cfg['max_slots_' + mode.toLowerCase()] || 0);
+  if (counts[mode] >= maxSlots) {
+    return registrationFailure_('mode', 'MODE_FULL', 'This mode is full.');
+  }
+
+  const rows = SpreadsheetApp.getActiveSpreadsheet()
+    .getSheetByName(SHEET_NAMES.REGISTRATIONS)
+    .getDataRange()
+    .getValues();
+  let issue = null;
+  if (field === 'mode') {
+    return { ok: true, data: { available: true } };
+  } else if (field === 'leaderPhone') {
+    const phone = String(value || '');
+    if (!/^01[3-9]\d{8}$/.test(phone)) {
+      return registrationFailure_('leaderPhone', 'PHONE_FORMAT', 'Enter 11 digits starting with 01.');
+    }
+    if (hasActiveRegistration_(rows, mode, phone)) {
+      issue = registrationFailure_(
+        'leaderPhone',
+        'PHONE_ALREADY_REGISTERED',
+        'This phone already has an active registration in this mode.'
+      );
+    }
+  } else if (field === 'teamName') {
+    if (mode === 'SOLO') return { ok: true, data: { available: true } };
+    if (hasTeamName_(rows, value)) {
+      issue = registrationFailure_(
+        'teamName',
+        'TEAM_NAME_TAKEN',
+        'This team name is already registered.'
+      );
+    }
+  } else if (field === 'subName' || /^players\.\d+\.name$/.test(field)) {
+    if (hasPlayerName_(rows, value)) {
+      issue = registrationFailure_(
+        field,
+        'PLAYER_NAME_TAKEN',
+        'This in-game name is already registered by another team.'
+      );
+    }
+  } else {
+    return registrationFailure_('mode', 'MODE_INVALID', 'Choose a valid registration field.');
+  }
+
+  return issue || { ok: true, data: { available: true } };
+}
+
+function normalizeRegistrationName_(value) {
+  return String(value || '').trim().replace(/\s+/g, ' ').toLowerCase();
+}
+
+function hasTeamName_(rows, value) {
+  const normalized = normalizeRegistrationName_(value);
+  if (!normalized) return false;
+  for (let i = 1; i < rows.length; i++) {
+    if (String(rows[i][9] || '').trim().toUpperCase() === 'REJECTED') continue;
+    if (normalizeRegistrationName_(rows[i][3]) === normalized) return true;
+  }
+  return false;
+}
+
+function hasPlayerName_(rows, value) {
+  const normalized = normalizeRegistrationName_(value);
+  if (!normalized) return false;
+  for (let i = 1; i < rows.length; i++) {
+    if (String(rows[i][9] || '').trim().toUpperCase() === 'REJECTED') continue;
+    let players = [];
+    try {
+      players = JSON.parse(String(rows[i][6] || '[]'));
+    } catch (error) {
+      Logger.log('Could not parse stored registration roster at row ' + (i + 1) + '.');
+    }
+    for (let j = 0; j < players.length; j++) {
+      if (normalizeRegistrationName_(players[j] && players[j].name) === normalized) return true;
+    }
+    if (normalizeRegistrationName_(rows[i][7]) === normalized) return true;
+  }
+  return false;
+}
+
+function registrationFailure_(field, code, message) {
+  return {
+    ok: false,
+    error: message,
+    errors: [{ field: field, code: code, message: message }],
+  };
+}
+
+function registrationFailures_(issues) {
+  return {
+    ok: false,
+    error: issues[0].message,
+    errors: issues,
+  };
+}
+
 function handlePublicRegister_(payload, clientIp) {
   checkRateLimit_('reg_' + clientIp, 10, 600);
 
@@ -622,82 +741,134 @@ function handlePublicRegister_(payload, clientIp) {
   try {
     const cfg = getConfigMap_();
     if (String(cfg.registration_status || 'OPEN').trim().toUpperCase() !== 'OPEN') {
-      return { ok: false, error: 'Registration is currently closed.' };
+      return registrationFailure_('mode', 'REGISTRATION_CLOSED', 'Registration is closed.');
     }
     const mode = String(payload.mode || '').toUpperCase();
+    if (!['SOLO', 'DUO', 'SQUAD'].includes(mode)) {
+      return registrationFailure_('mode', 'MODE_INVALID', 'Choose Solo, Duo, or Squad to continue.');
+    }
     const enabledModes = (cfg.enabled_modes || '').split(',').map((m) => m.trim().toUpperCase());
     if (!enabledModes.includes(mode)) {
-      return { ok: false, error: 'Selected tournament mode is not enabled.' };
+      return registrationFailure_('mode', 'MODE_DISABLED', 'This mode is not open for registration.');
     }
 
-    const teamName = sanitizeText_(payload.teamName, 40);
-    const leaderName = sanitizeText_(payload.leaderName, 40);
-    const leaderPhone = normalizeBdPhone_(payload.leaderPhone);
+    const teamName = String(payload.teamName || '');
+    const leaderName = String(payload.leaderName || '');
+    const leaderPhone = String(payload.leaderPhone || '');
     const players = Array.isArray(payload.players) ? payload.players : [];
-    const subName = sanitizeText_(payload.subName || '', 40);
-    const subUid = sanitizeUid_(payload.subUid || '');
+    const subName = String(payload.subName || '');
+    const subUid = String(payload.subUid || '');
     const hasSubstitute = String(payload.subName == null ? '' : payload.subName).trim() !== '' ||
       String(payload.subUid == null ? '' : payload.subUid).trim() !== '';
 
-    if (!leaderName || !leaderPhone) {
-      return { ok: false, error: 'Valid leader name and Bangladesh phone number are required.' };
+    if (!leaderName.trim()) {
+      return registrationFailure_('leaderName', 'LEADER_NAME_REQUIRED', "Enter the captain's real name.");
     }
-    if ((mode === 'DUO' || mode === 'SQUAD') && !teamName) {
-      return { ok: false, error: 'Team name is required for Duo and Squad.' };
+    if (leaderName.trim().length < 2 || leaderName.trim().length > 40) {
+      return registrationFailure_('leaderName', 'LEADER_NAME_LENGTH', 'Captain name must be 2 to 40 characters.');
+    }
+    if (!/^01[3-9]\d{8}$/.test(leaderPhone)) {
+      return registrationFailure_('leaderPhone', 'PHONE_FORMAT', 'Enter 11 digits starting with 01.');
+    }
+    if ((mode === 'DUO' || mode === 'SQUAD') && !teamName.trim()) {
+      return registrationFailure_('teamName', 'TEAM_NAME_REQUIRED', 'Enter a team name, 2 to 40 characters.');
+    }
+    if (mode !== 'SOLO' && (teamName.length < 2 || teamName.length > 40)) {
+      return registrationFailure_('teamName', 'TEAM_NAME_LENGTH', 'Team name must be 2 to 40 characters.');
+    }
+    if (mode !== 'SOLO' && teamName !== teamName.trim()) {
+      return registrationFailure_('teamName', 'TEAM_NAME_SPACES', 'Remove spaces from the beginning and end of the team name.');
+    }
+    if (payload.rulebookAccepted !== true) {
+      return registrationFailure_('rulebookAccepted', 'RULEBOOK_REQUIRED', 'Read the Rulebook and check this box before submitting.');
     }
 
     const requiredPlayers = mode === 'SOLO' ? 1 : mode === 'DUO' ? 2 : 4;
     if (players.length !== requiredPlayers) {
-      return { ok: false, error: mode + ' requires exactly ' + requiredPlayers + ' player(s).' };
+      return registrationFailure_('mode', 'PLAYER_COUNT', mode + ' requires exactly ' + requiredPlayers + ' players.');
     }
 
     const cleanPlayers = [];
     const uidSet = new Set();
+    const nameSet = new Set();
     for (let i = 0; i < players.length; i++) {
-      const pName = sanitizeText_(players[i].name, 40);
-      const pUid = sanitizeUid_(players[i].uid);
-      if (!pName || !pUid) {
-        return { ok: false, error: 'All required players must have a valid IGN and Free Fire UID (8-12 digits).' };
+      const pName = String(players[i].name || '');
+      const pUid = String(players[i].uid || '');
+      const nameField = 'players.' + i + '.name';
+      const uidField = 'players.' + i + '.uid';
+      if (!pName.trim()) {
+        return registrationFailure_(nameField, 'PLAYER_NAME_REQUIRED', 'Enter the exact in-game name.');
+      }
+      if (pName.trim().length < 2 || pName.trim().length > 40) {
+        return registrationFailure_(nameField, 'PLAYER_NAME_LENGTH', 'In-game name must be 2 to 40 characters.');
+      }
+      if (!/^\d{8,12}$/.test(pUid)) {
+        return registrationFailure_(uidField, 'PLAYER_UID_FORMAT', 'Free Fire UID must use 8 to 12 digits.');
       }
       if (uidSet.has(pUid)) {
-        return { ok: false, error: 'Duplicate Free Fire UIDs within the same roster are not allowed.' };
+        return registrationFailure_(uidField, 'PLAYER_UID_DUPLICATE', 'Each player must have a different Free Fire UID.');
       }
+      const normalizedName = normalizeRegistrationName_(pName);
+      if (nameSet.has(normalizedName)) {
+        return registrationFailure_(nameField, 'PLAYER_NAME_DUPLICATE_TEAM', 'Each player on your team needs a different in-game name.');
+      }
+      nameSet.add(normalizedName);
       uidSet.add(pUid);
       cleanPlayers.push({ name: pName, uid: pUid });
     }
 
     if (hasSubstitute) {
-      if (subName.length < 2 || !subUid) {
-        return { ok: false, error: 'If adding a substitute, provide both a valid name and 8-12 digit Free Fire UID.' };
+      if (!subName.trim() || !subUid) {
+        return registrationFailure_(
+          subName.trim() ? 'subUid' : 'subName',
+          'SUBSTITUTE_PAIR_REQUIRED',
+          'Enter both the substitute name and UID, or leave both blank.'
+        );
       }
       if (!/^\d{8,12}$/.test(subUid)) {
-        return { ok: false, error: 'Substitute Free Fire UID must be 8-12 digits.' };
+        return registrationFailure_('subUid', 'SUBSTITUTE_UID_FORMAT', 'Substitute UID must use 8 to 12 digits.');
       }
       if (uidSet.has(subUid)) {
-        return { ok: false, error: 'Substitute UID cannot match a main roster UID.' };
+        return registrationFailure_('subUid', 'SUBSTITUTE_UID_DUPLICATE', 'Substitute UID must differ from each starting player UID.');
+      }
+      if (subName.trim().length < 2 || subName.trim().length > 40) {
+        return registrationFailure_('subName', 'SUBSTITUTE_NAME_LENGTH', 'Substitute name must be 2 to 40 characters.');
+      }
+      if (nameSet.has(normalizeRegistrationName_(subName))) {
+        return registrationFailure_('subName', 'PLAYER_NAME_DUPLICATE_TEAM', 'Each player on your team needs a different in-game name.');
       }
     }
 
     const method = String(payload.paymentMethod || '').toUpperCase();
     if (method !== 'BKASH' && method !== 'NAGAD') {
-      return { ok: false, error: 'Only bKash or Nagad payments are accepted.' };
+      return registrationFailure_('paymentMethod', 'PAYMENT_METHOD_INVALID', 'Choose bKash or Nagad as the payment method.');
     }
-    const senderPhone = normalizeBdPhone_(payload.senderPhone);
-    const transactionId = sanitizeTrxId_(payload.transactionId);
+    const senderPhone = String(payload.senderPhone || '');
+    const rawTransactionId = String(payload.transactionId || '').trim();
+    const transactionId = sanitizeTrxId_(rawTransactionId);
     const expectedAmount = Number(cfg['entry_fee_' + mode.toLowerCase()] || 0);
     const submittedAmount = Number(payload.amount || 0);
 
-    if (!senderPhone || !transactionId) {
-      return { ok: false, error: 'Valid sender phone and Transaction ID are required.' };
+    if (!/^01[3-9]\d{8}$/.test(senderPhone)) {
+      return registrationFailure_('senderPhone', 'SENDER_PHONE_FORMAT', 'Enter 11 digits starting with 01.');
+    }
+    if (!rawTransactionId) {
+      return registrationFailure_('transactionId', 'TRANSACTION_ID_REQUIRED', 'Enter the Transaction ID from your payment message.');
+    }
+    if (rawTransactionId.length < 6 || rawTransactionId.length > 20) {
+      return registrationFailure_('transactionId', 'TRANSACTION_ID_LENGTH', 'Transaction ID must be 6 to 20 letters or numbers.');
+    }
+    if (!/^[A-Za-z0-9]+$/.test(rawTransactionId)) {
+      return registrationFailure_('transactionId', 'TRANSACTION_ID_CHARACTERS', 'Use only letters and numbers from the Transaction ID.');
     }
     if (submittedAmount !== expectedAmount) {
-      return { ok: false, error: 'Submitted amount does not match the entry fee of ' + expectedAmount + ' BDT.' };
+      return registrationFailure_('amount', 'AMOUNT_MISMATCH', 'The entry fee changed. Review the current amount before submitting.');
     }
 
     const counts = getSlotCounts_();
     const maxSlots = Number(cfg['max_slots_' + mode.toLowerCase()] || 0);
     if (counts[mode] >= maxSlots) {
-      return { ok: false, error: mode + ' slots are full.' };
+      return registrationFailure_('mode', 'MODE_FULL', 'This mode is full.');
     }
 
     const ss = SpreadsheetApp.getActiveSpreadsheet();
@@ -705,16 +876,50 @@ function handlePublicRegister_(payload, clientIp) {
     const paySheet = ss.getSheetByName(SHEET_NAMES.PAYMENTS);
 
     const regRows = regSheet.getDataRange().getValues();
+    const conflicts = [];
+    if (mode !== 'SOLO' && hasTeamName_(regRows, teamName)) {
+      conflicts.push({
+        field: 'teamName',
+        code: 'TEAM_NAME_TAKEN',
+        message: 'This team name is already registered.',
+      });
+    }
+    for (let i = 0; i < cleanPlayers.length; i++) {
+      if (hasPlayerName_(regRows, cleanPlayers[i].name)) {
+        conflicts.push({
+          field: 'players.' + i + '.name',
+          code: 'PLAYER_NAME_TAKEN',
+          message: 'This in-game name is already registered by another team.',
+        });
+      }
+    }
+    if (hasSubstitute && hasPlayerName_(regRows, subName)) {
+      conflicts.push({
+        field: 'subName',
+        code: 'PLAYER_NAME_TAKEN',
+        message: 'This in-game name is already registered by another team.',
+      });
+    }
     if (hasActiveRegistration_(regRows, mode, leaderPhone)) {
-      return { ok: false, error: 'This phone number already has an active registration in ' + mode + '.' };
+      conflicts.push({
+        field: 'leaderPhone',
+        code: 'PHONE_ALREADY_REGISTERED',
+        message: 'This phone already has an active registration in this mode.',
+      });
     }
 
     const payRows = paySheet.getDataRange().getValues();
     for (let i = 1; i < payRows.length; i++) {
       if (String(payRows[i][4]).toUpperCase() === transactionId) {
-        return { ok: false, error: 'This Transaction ID has already been submitted.' };
+        conflicts.push({
+          field: 'transactionId',
+          code: 'TRANSACTION_ID_TAKEN',
+          message: 'This Transaction ID was already submitted.',
+        });
+        break;
       }
     }
+    if (conflicts.length) return registrationFailures_(conflicts);
 
     const registrationId = 'REG-' + mode.slice(0, 2) + '-' + generateRandomHex_(6).toUpperCase();
     const paymentId = 'PAY-' + generateRandomHex_(8).toUpperCase();
@@ -728,7 +933,7 @@ function handlePublicRegister_(payload, clientIp) {
       teamCodeHeader.setValue('team_code');
     }
 
-    setNextRowTextFormats_(regSheet, [2, 6, 9, 13]);
+    setNextRowTextFormats_(regSheet, [2, 4, 5, 6, 7, 8, 9, 13]);
     regSheet.appendRow([
       registrationId,
       teamCodeHash,
@@ -1288,6 +1493,9 @@ function handleManagerSaveLeaderboardMatch_(sessionToken, payload) {
         ? null
         : normalizeLeaderboardDay_(payload.day);
     const matchDay = requestedDay || (oldMatch ? normalizeLeaderboardDay_(oldMatch.day) : 1);
+    if (readLeaderboardDaysByMode_()[mode].indexOf(matchDay) === -1) {
+      return { ok: false, error: 'Add the tournament day before creating or moving a match.' };
+    }
 
     let cleanedResults = null;
     if (Array.isArray(payload.results)) {
@@ -1894,14 +2102,6 @@ function handleManagerAddLeaderboardEntry_(sessionToken, payload) {
       if (entryName.length < 2) {
         return { ok: false, error: 'Manual entry name must be at least 2 characters.' };
       }
-      for (let i = 1; i < entriesRows.length; i++) {
-        if (
-          String(entriesRows[i][1]).toUpperCase() === mode &&
-          String(entriesRows[i][3]).trim().toLowerCase() === entryName.toLowerCase()
-        ) {
-          return { ok: false, error: 'An entry with this name already exists in ' + mode + '.' };
-        }
-      }
       const required = LEADERBOARD_PLAYER_COUNT[mode];
       if (Array.isArray(payload.players) && payload.players.length > 0) {
         if (payload.players.length !== required) {
@@ -1915,6 +2115,15 @@ function handleManagerAddLeaderboardEntry_(sessionToken, payload) {
         players = required === 1
           ? [entryName]
           : Array.from({ length: required }, function (_, index) { return entryName + ' ' + (index + 1); });
+      }
+    }
+
+    for (let i = 1; i < entriesRows.length; i++) {
+      if (
+        String(entriesRows[i][1]).toUpperCase() === mode &&
+        String(entriesRows[i][3]).trim().toLowerCase() === entryName.trim().toLowerCase()
+      ) {
+        return { ok: false, error: 'An entry with this name already exists in ' + mode + '.' };
       }
     }
 

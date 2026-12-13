@@ -1,9 +1,22 @@
 'use client';
 
 import { useEffect, useRef, useState } from 'react';
-import { CheckCircle2, Copy, FileDown, AlertTriangle, ArrowRight, ArrowLeft, Users, WalletCards, Clock3 } from 'lucide-react';
+import { CheckCircle2, Copy, FileDown, AlertTriangle, ArrowRight, ArrowLeft, Users, WalletCards, Clock3, CircleAlert } from 'lucide-react';
 import { GameMode, PaymentMethod, PlayerEntry, PublicTournamentConfig } from '@/lib/types';
-import { normalizeBdPhone, validateRegistrationPayload, validateSubstitutePlayer } from '@/lib/validation';
+import { normalizeBdPhone } from '@/lib/validation';
+import {
+  createRegistrationIssue,
+  getRegistrationIssueMessage,
+  playerCountForMode,
+  RegistrationField,
+  RegistrationFormData,
+  RegistrationIssue,
+  isRegistrationField,
+  isRegistrationIssueCode,
+  registrationStepForField,
+  validatePaymentStep,
+  validateTeamStep,
+} from '@/lib/validation/registration';
 import { PaymentStep } from './PaymentStep';
 import { translate } from '@/lib/i18n';
 import { usePublicLocale } from './PublicLocaleProvider';
@@ -26,6 +39,36 @@ interface RegistrationReceipt {
 }
 
 const REGISTRATION_RECEIPT_STORAGE_KEY = 'bbc-registration-receipt';
+const REGISTRATION_DRAFT_STORAGE_KEY = 'bbc-registration-draft';
+
+interface RegistrationDraft extends Omit<RegistrationFormData, 'senderPhone' | 'transactionId'> {
+  step: 1 | 2 | 3;
+}
+
+interface AvailabilityCheckResult {
+  available: boolean;
+  issueField?: RegistrationField;
+  cancelled?: boolean;
+}
+
+function isRegistrationDraft(value: unknown): value is RegistrationDraft {
+  if (!value || typeof value !== 'object') return false;
+  const draft = value as Record<string, unknown>;
+  return (
+    ['SOLO', 'DUO', 'SQUAD'].includes(String(draft.mode)) &&
+    typeof draft.teamName === 'string' &&
+    typeof draft.leaderName === 'string' &&
+    typeof draft.leaderPhone === 'string' &&
+    Array.isArray(draft.players) &&
+    draft.players.every(isPlayerEntry) &&
+    typeof draft.subName === 'string' &&
+    typeof draft.subUid === 'string' &&
+    (draft.paymentMethod === 'BKASH' || draft.paymentMethod === 'NAGAD') &&
+    typeof draft.amount === 'number' &&
+    typeof draft.rulebookAccepted === 'boolean' &&
+    [1, 2, 3].includes(Number(draft.step))
+  );
+}
 
 function isPlayerEntry(value: unknown): value is PlayerEntry {
   if (!value || typeof value !== 'object') return false;
@@ -55,10 +98,39 @@ function isRegistrationReceipt(value: unknown): value is RegistrationReceipt {
   );
 }
 
+function omitPersistedPaymentDetails(receipt: RegistrationReceipt): RegistrationReceipt {
+  const persistedReceipt = {
+    ...receipt,
+  } as RegistrationReceipt & { senderPhone?: unknown; transactionId?: unknown };
+  delete persistedReceipt.senderPhone;
+  delete persistedReceipt.transactionId;
+  return persistedReceipt;
+}
+
+function InlineFieldError({ id, message }: { id: string; message?: string }) {
+  if (!message) return null;
+  return (
+    <p
+      id={`${id}-error`}
+      role="alert"
+      className="mt-1 flex min-w-0 items-start gap-1.5 break-words text-[13px] leading-snug text-rose-300 [overflow-wrap:anywhere]"
+    >
+      <CircleAlert aria-hidden="true" className="mt-0.5 h-3.5 w-3.5 shrink-0" />
+      <span>{message}</span>
+    </p>
+  );
+}
+
 export function RegistrationForm({ config }: { config: PublicTournamentConfig }) {
   const { locale } = usePublicLocale();
   const t = (text: string, values?: Record<string, string | number>) => translate(locale, text, values);
-  const defaultMode = config.enabledModes[0] || 'SQUAD';
+  const defaultMode =
+    config.enabledModes.find(
+      (candidate) => config.maxSlots[candidate] > config.registeredCounts[candidate]
+    ) ||
+    config.enabledModes[0] ||
+    'SQUAD';
+  const validateCurrentTeamStep = (data: RegistrationFormData) => validateTeamStep(data, locale, config);
   const [step, setStep] = useState<1 | 2 | 3 | 4>(1);
   const [mode, setMode] = useState<GameMode>(defaultMode);
   const [teamName, setTeamName] = useState('');
@@ -77,6 +149,9 @@ export function RegistrationForm({ config }: { config: PublicTournamentConfig })
   const [transactionId, setTransactionId] = useState('');
   const [rulebookAccepted, setRulebookAccepted] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [fieldErrors, setFieldErrors] = useState<Record<string, RegistrationIssue>>({});
+  const [touchedFields, setTouchedFields] = useState<Set<string>>(new Set());
+  const [checkingFields, setCheckingFields] = useState<Set<string>>(new Set());
   const [receiptWarning, setReceiptWarning] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
   const [checkingRegistration, setCheckingRegistration] = useState(false);
@@ -84,15 +159,31 @@ export function RegistrationForm({ config }: { config: PublicTournamentConfig })
   const [receipt, setReceipt] = useState<RegistrationReceipt | null>(null);
   const [receiptRestored, setReceiptRestored] = useState(false);
   const panelRef = useRef<HTMLDivElement>(null);
+  const availabilityTimersRef = useRef<Record<string, number>>({});
+  const availabilityRequestRef = useRef<Record<string, number>>({});
+  const availabilityResolversRef = useRef<Record<string, (result: AvailabilityCheckResult) => void>>({});
 
-  const requiredCount = mode === 'SOLO' ? 1 : mode === 'DUO' ? 2 : 4;
+  const requiredCount = playerCountForMode(mode);
   const activePlayers = players.slice(0, requiredCount);
   const expectedFee = config.fees[mode] || 0;
+  const displayError =
+    error && isRegistrationIssueCode(error) ? getRegistrationIssueMessage(error, locale) : error;
   const displayTeam =
     mode === 'SOLO'
       ? activePlayers[0]?.name.trim() || leaderName.trim() || 'Your team'
       : teamName.trim() || leaderName.trim() || 'Your team';
   const isPaymentStep = step === 3;
+  const registrationSteps = [
+    { number: 1 as const, label: t('Select Mode & Roster') },
+    { number: 2 as const, label: t('Review Team Details') },
+    { number: 3 as const, label: t('Payment') },
+  ];
+
+  const stepHasErrors = (number: 1 | 2 | 3) =>
+    Object.keys(fieldErrors).some((field) => {
+      if (number === 2) return false;
+      return isRegistrationField(field) && registrationStepForField(field) === number;
+    });
 
   useEffect(() => {
     try {
@@ -100,84 +191,437 @@ export function RegistrationForm({ config }: { config: PublicTournamentConfig })
       if (savedReceipt) {
         const parsedReceipt: unknown = JSON.parse(savedReceipt);
         if (isRegistrationReceipt(parsedReceipt)) {
+          const safeReceipt = omitPersistedPaymentDetails(parsedReceipt);
+          try {
+            sessionStorage.setItem(REGISTRATION_RECEIPT_STORAGE_KEY, JSON.stringify(safeReceipt));
+          } catch (storageError) {
+            console.error('Unable to remove payment details from the saved receipt.', storageError);
+          }
           // eslint-disable-next-line react-hooks/set-state-in-effect
-          setReceipt(parsedReceipt);
+          setReceipt(safeReceipt);
           setStep(4);
         } else {
           console.error('Saved registration receipt has an invalid format.');
           sessionStorage.removeItem(REGISTRATION_RECEIPT_STORAGE_KEY);
           setReceiptWarning('A saved registration receipt could not be restored. Use your copied Team Code if you have one.');
         }
+      } else {
+        const savedDraft = sessionStorage.getItem(REGISTRATION_DRAFT_STORAGE_KEY);
+        if (savedDraft) {
+          const parsedDraft: unknown = JSON.parse(savedDraft);
+          if (isRegistrationDraft(parsedDraft)) {
+            setMode(parsedDraft.mode);
+            setTeamName(parsedDraft.teamName);
+            setLeaderName(parsedDraft.leaderName);
+            setLeaderPhone(parsedDraft.leaderPhone);
+            setPlayers(parsedDraft.players);
+            setSubName(parsedDraft.subName);
+            setSubUid(parsedDraft.subUid);
+            setPaymentMethod(parsedDraft.paymentMethod);
+            setSenderPhone('');
+            setTransactionId('');
+            setRulebookAccepted(parsedDraft.rulebookAccepted);
+            setStep(parsedDraft.step);
+          } else {
+            console.error('Saved registration draft has an invalid format.');
+            sessionStorage.removeItem(REGISTRATION_DRAFT_STORAGE_KEY);
+          }
+        }
       }
     } catch (storageError) {
-      console.error('Unable to restore the saved registration receipt.', storageError);
-      setReceiptWarning('This browser could not restore your saved receipt. Use your copied Team Code if you have one.');
+      console.error('Unable to restore the saved registration data.', storageError);
+      setReceiptWarning('Saved registration data could not be restored. Please re-enter your details.');
     } finally {
       setReceiptRestored(true);
     }
   }, []);
 
-  const updatePlayer = (index: number, field: 'name' | 'uid', val: string) => {
-    setPlayers((prev) => {
-      const next = [...prev];
-      next[index] = { ...next[index], [field]: val };
+  useEffect(() => {
+    if (!receiptRestored) return;
+    if (receipt) {
+      try {
+        sessionStorage.removeItem(REGISTRATION_DRAFT_STORAGE_KEY);
+      } catch (storageError) {
+        console.error('Unable to clear the saved registration draft.', storageError);
+      }
+      return;
+    }
+
+    const draft: RegistrationDraft = {
+      mode,
+      teamName,
+      leaderName,
+      leaderPhone,
+      players,
+      subName,
+      subUid,
+      paymentMethod,
+      amount: expectedFee,
+      rulebookAccepted,
+      step: step === 4 ? 3 : step,
+    };
+    try {
+      sessionStorage.setItem(REGISTRATION_DRAFT_STORAGE_KEY, JSON.stringify(draft));
+    } catch (storageError) {
+      console.error('Unable to save the registration draft in this browser session.', storageError);
+      // eslint-disable-next-line react-hooks/set-state-in-effect
+      setReceiptWarning('Your draft could not be saved in this browser session. Keep this page open and retry.');
+    }
+  }, [
+    expectedFee,
+    leaderName,
+    leaderPhone,
+    mode,
+    paymentMethod,
+    players,
+    receipt,
+    receiptRestored,
+    rulebookAccepted,
+    step,
+    subName,
+    subUid,
+    teamName,
+  ]);
+
+  useEffect(
+    () => () => {
+      Object.entries(availabilityTimersRef.current).forEach(([field, timer]) => {
+        window.clearTimeout(timer);
+        availabilityRequestRef.current[field] = (availabilityRequestRef.current[field] || 0) + 1;
+      });
+      Object.entries(availabilityResolversRef.current).forEach(([field, resolve]) => {
+        delete availabilityResolversRef.current[field];
+        resolve({ available: false, cancelled: true });
+      });
+    },
+    []
+  );
+
+  const formData: RegistrationFormData = {
+    mode,
+    teamName,
+    leaderName,
+    leaderPhone,
+    players,
+    subName,
+    subUid,
+    paymentMethod,
+    senderPhone,
+    transactionId,
+    amount: expectedFee,
+    rulebookAccepted,
+  };
+
+  const teamFields = [
+    'mode',
+    'teamName',
+    'leaderName',
+    'leaderPhone',
+    ...players.flatMap((_, index) => [`players.${index}.name`, `players.${index}.uid`]),
+    'subName',
+    'subUid',
+  ];
+  const currentTeamFields = [
+    'mode',
+    ...(mode === 'SOLO' ? [] : ['teamName']),
+    'leaderName',
+    'leaderPhone',
+    ...activePlayers.flatMap((_, index) => [`players.${index}.name`, `players.${index}.uid`]),
+    'subName',
+    'subUid',
+  ];
+
+  const fieldId = (field: string) => {
+    if (field.startsWith('players.')) {
+      const [, index, part] = field.split('.');
+      return `player-${index}-${part}`;
+    }
+    if (field === 'senderPhone') return 'payment-sender-phone';
+    if (field === 'transactionId') return 'payment-trx-id';
+    if (field === 'rulebookAccepted') return 'rulebook-agreement';
+    if (field === 'paymentMethod') return 'payment-method';
+    if (field === 'mode') return 'mode-selection';
+    return field;
+  };
+
+  const focusField = (field: string) => {
+    window.setTimeout(() => {
+      const target = document.getElementById(fieldId(field));
+      if (!(target instanceof HTMLElement)) return;
+      const reduceMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+      target.focus({ preventScroll: true });
+      window.requestAnimationFrame(() => {
+        target.scrollIntoView({ behavior: reduceMotion ? 'auto' : 'smooth', block: 'start' });
+      });
+    }, 40);
+  };
+
+  const markTouched = (field: string) => {
+    setTouchedFields((previous) => new Set(previous).add(field));
+  };
+
+  const visibleError = (field: string) =>
+    touchedFields.has(field) && fieldErrors[field]
+      ? getRegistrationIssueMessage(fieldErrors[field].code, locale)
+      : undefined;
+
+  const setFieldIssue = (field: string, issue?: RegistrationIssue) => {
+    setFieldErrors((previous) => {
+      const next = { ...previous };
+      if (issue) next[field] = issue;
+      else delete next[field];
       return next;
     });
   };
 
-  const handleReviewRoster = async () => {
-    setError(null);
-    if (subName.trim() || subUid.trim()) {
-      const substituteError = validateSubstitutePlayer(subName, subUid, activePlayers);
-      if (substituteError) {
-        setError(substituteError);
-        return;
-      }
-    }
+  const cancelAvailabilityCheck = (field: string) => {
+    const timer = availabilityTimersRef.current[field];
+    if (timer) window.clearTimeout(timer);
+    availabilityRequestRef.current[field] = (availabilityRequestRef.current[field] || 0) + 1;
+    const resolve = availabilityResolversRef.current[field];
+    delete availabilityResolversRef.current[field];
+    resolve?.({ available: false, cancelled: true });
+    setCheckingFields((previous) => {
+      const next = new Set(previous);
+      next.delete(field);
+      return next;
+    });
+  };
 
-    const normalizedPhone = normalizeBdPhone(leaderPhone);
-    if (!normalizedPhone) {
-      setError('Enter a valid 11-digit Bangladesh captain phone number (01XXXXXXXXX).');
+  const refreshTouchedTeamErrors = (data: RegistrationFormData, changedField: string) => {
+    const localIssues = validateCurrentTeamStep(data);
+    const playerNameFields = teamFields.filter((field) => field.startsWith('players.') && field.endsWith('.name'));
+    const playerUidFields = teamFields.filter((field) => field.startsWith('players.') && field.endsWith('.uid'));
+    const related = changedField === 'mode'
+      ? teamFields
+      : /^players\.\d+\.name$/.test(changedField)
+      ? [...playerNameFields, 'subName']
+      : /^players\.\d+\.uid$/.test(changedField)
+      ? playerUidFields
+      : changedField === 'subName'
+      ? [...playerNameFields, 'subName', 'subUid']
+      : changedField === 'subUid'
+      ? ['subName', 'subUid']
+      : [changedField];
+    setFieldErrors((previous) => {
+      const next = { ...previous };
+      related.forEach((field) => {
+        if (!touchedFields.has(field)) return;
+        delete next[field];
+        const issue = localIssues.find((candidate) => candidate.field === field);
+        if (issue) next[field] = issue;
+      });
+      return next;
+    });
+  };
+
+  const handleTeamFieldBlur = (field: RegistrationField, value: string) => {
+    markTouched(field);
+    const localIssue = validateCurrentTeamStep(formData).find((issue) => issue.field === field);
+    setFieldIssue(field, localIssue);
+    if (
+      localIssue ||
+      (field !== 'teamName' && field !== 'leaderPhone' && field !== 'subName' && !/^players\.\d+\.name$/.test(field))
+    ) {
+      return;
+    }
+    void checkAvailability(field, value);
+  };
+
+  const handleTeamFieldChange = (
+    field: RegistrationField,
+    value: string,
+    update: (nextValue: string) => void
+  ) => {
+    cancelAvailabilityCheck(field);
+    update(value);
+    setFieldIssue(field);
+    setError(null);
+    const relatedFieldTouched =
+      (field === 'subName' && touchedFields.has('subUid')) ||
+      (field === 'subUid' && touchedFields.has('subName'));
+    if (!touchedFields.has(field) && !relatedFieldTouched) return;
+
+    const nextData: RegistrationFormData = { ...formData };
+    if (field === 'teamName') nextData.teamName = value;
+    else if (field === 'leaderName') nextData.leaderName = value;
+    else if (field === 'leaderPhone') nextData.leaderPhone = value;
+    else if (field === 'subName') nextData.subName = value;
+    else if (field === 'subUid') nextData.subUid = value;
+    refreshTouchedTeamErrors(nextData, field);
+  };
+
+  const checkAvailability = (
+    field: RegistrationField,
+    value: string,
+    debounce = true,
+    checkedMode: GameMode = mode
+  ) =>
+    new Promise<AvailabilityCheckResult>((resolve) => {
+      const previousTimer = availabilityTimersRef.current[field];
+      if (previousTimer) window.clearTimeout(previousTimer);
+      availabilityResolversRef.current[field]?.({ available: false, cancelled: true });
+      const requestId = (availabilityRequestRef.current[field] || 0) + 1;
+      availabilityRequestRef.current[field] = requestId;
+      availabilityResolversRef.current[field] = resolve;
+      const finish = (result: AvailabilityCheckResult) => {
+        if (availabilityRequestRef.current[field] === requestId) {
+          delete availabilityResolversRef.current[field];
+        }
+        resolve(result);
+      };
+
+      setCheckingFields((previous) => new Set(previous).add(field));
+      setError((previous) =>
+        previous === 'CHECK_FAILED' || previous === 'AVAILABILITY_UNAVAILABLE' ? null : previous
+      );
+      const run = async () => {
+        try {
+          const response = await fetch('/api/public/registration-availability', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ mode: checkedMode, field, value }),
+            signal: AbortSignal.timeout(35_000),
+          });
+          const result = await response.json();
+          if (availabilityRequestRef.current[field] !== requestId) {
+            finish({ available: false, cancelled: true });
+            return;
+          }
+          const serverErrors = Array.isArray(result.errors) ? result.errors : [];
+          if (!response.ok || !result.ok) {
+            const serverIssue = serverErrors.find(
+              (item: unknown): item is { field: string; code: string } =>
+                Boolean(item && typeof item === 'object' && 'field' in item && 'code' in item)
+            );
+            if (!serverIssue || !isRegistrationField(serverIssue.field)) {
+              const code =
+                result.code === 'UNKNOWN_ACTION' || result.code === 'NOT_CONFIGURED'
+                  ? 'AVAILABILITY_UNAVAILABLE'
+                  : 'CHECK_FAILED';
+              setError(code);
+              finish({ available: false });
+              return;
+            }
+            const code = isRegistrationIssueCode(serverIssue.code) ? serverIssue.code : 'CHECK_FAILED';
+            const issue = createRegistrationIssue(serverIssue.field, code, locale);
+            markTouched(serverIssue.field);
+            setFieldIssue(serverIssue.field, issue);
+            finish({ available: false, issueField: serverIssue.field });
+            return;
+          }
+          setFieldIssue(field);
+          finish({ available: true });
+        } catch {
+          if (availabilityRequestRef.current[field] === requestId) {
+            setError('CHECK_FAILED');
+          }
+          finish({ available: false });
+        } finally {
+          if (availabilityRequestRef.current[field] === requestId) {
+            setCheckingFields((previous) => {
+              const next = new Set(previous);
+              next.delete(field);
+              return next;
+            });
+          }
+        }
+      };
+
+      availabilityTimersRef.current[field] = window.setTimeout(run, debounce ? 300 : 0);
+    });
+
+  const validateStepFields = (issues: RegistrationIssue[], fields: string[]) => {
+    setTouchedFields((previous) => new Set([...previous, ...fields]));
+    setFieldErrors((previous) => {
+      const next = { ...previous };
+      fields.forEach((field) => delete next[field]);
+      issues.forEach((issue) => {
+        next[issue.field] = issue;
+      });
+      return next;
+    });
+  };
+
+  const updatePlayer = (index: number, field: 'name' | 'uid', val: string) => {
+    const value = field === 'uid' ? val.replace(/\D/g, '').slice(0, 12) : val;
+    const next = [...players];
+    next[index] = { ...next[index], [field]: value };
+    setPlayers(next);
+    const fieldKey = `players.${index}.${field}`;
+    cancelAvailabilityCheck(fieldKey);
+    const relatedPlayerFieldTouched =
+      field === 'name'
+        ? touchedFields.has('subName') ||
+          teamFields.some((item) => item.startsWith('players.') && item.endsWith('.name') && touchedFields.has(item))
+        : teamFields.some((item) => item.startsWith('players.') && item.endsWith('.uid') && touchedFields.has(item));
+    if (touchedFields.has(fieldKey) || relatedPlayerFieldTouched) {
+      refreshTouchedTeamErrors({ ...formData, players: next }, fieldKey);
+    } else {
+      setFieldIssue(fieldKey);
+    }
+    setError(null);
+  };
+
+  const handleReviewRoster = async () => {
+    if (checkingRegistration) return;
+    setError(null);
+    const teamIssues = validateCurrentTeamStep(formData);
+    validateStepFields(teamIssues, currentTeamFields);
+    if (teamIssues.length) {
+      focusField(teamIssues[0].field);
       return;
     }
 
     setCheckingRegistration(true);
-    try {
-      const response = await fetch('/api/public/check-registration', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ mode, leaderPhone: normalizedPhone }),
-      });
-      const result = await response.json();
-      if (!response.ok || !result.ok) {
-        setError(result.error || 'Unable to verify this phone number. Please try again.');
-        return;
-      }
-      if (typeof result.data?.alreadyRegistered !== 'boolean') {
-        setError('Unable to verify whether this phone has an active registration.');
-        return;
-      }
-      if (result.data.alreadyRegistered) {
-        setError(
-          `This phone already has an active registration in ${mode}. Use the existing registration or contact the organizer if you think the record is incorrect.`
-        );
-        return;
-      }
-
-      setLeaderPhone(normalizedPhone);
-      setStep(2);
-    } catch {
-      setError('Network error while checking for an active registration.');
-    } finally {
-      setCheckingRegistration(false);
+    const availabilityFields: Array<[RegistrationField, string]> = [
+      ['leaderPhone', leaderPhone],
+      ...(mode === 'SOLO' ? [] : [['teamName', teamName] as [RegistrationField, string]]),
+      ...activePlayers.map((player, index) => [`players.${index}.name`, player.name] as [RegistrationField, string]),
+      ...(subName.trim() ? [['subName', subName] as [RegistrationField, string]] : []),
+    ];
+    const results = await Promise.all(
+      availabilityFields.map(([field, value]) => checkAvailability(field, value, false))
+    );
+    setCheckingRegistration(false);
+    const firstUnavailable = results.find((result) => !result.available && !result.cancelled);
+    if (firstUnavailable) {
+      if (firstUnavailable.issueField) focusField(firstUnavailable.issueField);
+      return;
     }
+    if (results.some((result) => !result.available)) return;
+    setStep(2);
+  };
+
+  const handleProceedToPayment = () => {
+    setError(null);
+    const teamIssues = validateCurrentTeamStep(formData);
+    validateStepFields(teamIssues, currentTeamFields);
+    if (teamIssues.length) {
+      setStep(registrationStepForField(teamIssues[0].field));
+      focusField(teamIssues[0].field);
+      return;
+    }
+    setStep(3);
   };
 
   const handleSubmit = async () => {
     setError(null);
     setReceiptWarning(null);
-    if (!rulebookAccepted) {
-      setError('You must read and agree to the Rulebook before submitting.');
+    const teamIssues = validateCurrentTeamStep(formData);
+    validateStepFields(teamIssues, currentTeamFields);
+    if (teamIssues.length) {
+      setStep(1);
+      focusField(teamIssues[0].field);
+      return;
+    }
+
+    const paymentFields = ['senderPhone', 'transactionId', 'paymentMethod', 'rulebookAccepted'];
+    const paymentIssues = validatePaymentStep(formData, locale);
+    validateStepFields(paymentIssues, paymentFields);
+    if (paymentIssues.length) {
+      setStep(3);
+      focusField(paymentIssues[0].field);
       return;
     }
 
@@ -185,40 +629,66 @@ export function RegistrationForm({ config }: { config: PublicTournamentConfig })
       mode,
       teamName: mode === 'SOLO' ? activePlayers[0]?.name || '' : teamName,
       leaderName,
-      leaderPhone: normalizeBdPhone(leaderPhone) || leaderPhone,
+      leaderPhone,
       players: activePlayers,
       subName,
       subUid,
       paymentMethod,
-      senderPhone: normalizeBdPhone(senderPhone) || senderPhone,
+      senderPhone,
       transactionId,
       amount: expectedFee,
+      rulebookAccepted,
     };
-
-    const clientErr = validateRegistrationPayload(payload);
-    if (clientErr) {
-      setError(clientErr);
-      return;
-    }
 
     setSubmitting(true);
     try {
-      const res = await fetch('/api/public/register', {
+      const response = await fetch('/api/public/register', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(payload),
+        signal: AbortSignal.timeout(35_000),
       });
-      const json = await res.json();
-      if (!json.ok) {
-        setError(json.error || 'Registration failed.');
-      } else if (typeof json.data?.teamCode !== 'string' || !json.data.teamCode.trim()) {
+      const result = await response.json();
+      if (!response.ok || !result.ok) {
+        const serverErrors = Array.isArray(result.errors) ? result.errors : [];
+        const mappedIssues: RegistrationIssue[] = serverErrors.flatMap((item: unknown) => {
+          if (
+            !item ||
+            typeof item !== 'object' ||
+            !('field' in item) ||
+            !('code' in item) ||
+            typeof item.field !== 'string' ||
+            typeof item.code !== 'string' ||
+            !isRegistrationField(item.field) ||
+            !isRegistrationIssueCode(item.code)
+          ) {
+            return [];
+          }
+          return [createRegistrationIssue(item.field, item.code, locale)];
+        });
+        if (mappedIssues.length) {
+          setFieldErrors((previous) => {
+            const next = { ...previous };
+            mappedIssues.forEach((issue) => {
+              next[issue.field] = issue;
+            });
+            return next;
+          });
+          setTouchedFields((previous) => new Set([...previous, ...mappedIssues.map((issue) => issue.field)]));
+          const firstIssue = mappedIssues[0];
+          setStep(registrationStepForField(firstIssue.field));
+          focusField(firstIssue.field);
+        } else {
+          setError('SUBMIT_RETRY');
+        }
+      } else if (typeof result.data?.teamCode !== 'string' || !result.data.teamCode.trim()) {
         setError(
           'Your registration was received, but a Team Code was not returned. Do not submit again; please contact the organizer.'
         );
       } else {
         const newReceipt: RegistrationReceipt = {
-          ...json.data,
-          teamCode: json.data.teamCode.trim(),
+          ...result.data,
+          teamCode: result.data.teamCode.trim(),
           mode,
           teamName: payload.teamName,
           amount: expectedFee,
@@ -233,7 +703,11 @@ export function RegistrationForm({ config }: { config: PublicTournamentConfig })
         };
         setReceipt(newReceipt);
         try {
-          sessionStorage.setItem(REGISTRATION_RECEIPT_STORAGE_KEY, JSON.stringify(newReceipt));
+          sessionStorage.setItem(
+            REGISTRATION_RECEIPT_STORAGE_KEY,
+            JSON.stringify(omitPersistedPaymentDetails(newReceipt))
+          );
+          sessionStorage.removeItem(REGISTRATION_DRAFT_STORAGE_KEY);
         } catch (storageError) {
           console.error('Unable to save the registration receipt in this browser session.', storageError);
           setReceiptWarning('Registration succeeded, but this browser could not save your receipt. Copy your Team Code before leaving or refreshing.');
@@ -248,7 +722,7 @@ export function RegistrationForm({ config }: { config: PublicTournamentConfig })
         }, 60);
       }
     } catch {
-      setError('Network error while submitting registration.');
+      setError('SUBMIT_RETRY');
     } finally {
       setSubmitting(false);
     }
@@ -298,6 +772,49 @@ export function RegistrationForm({ config }: { config: PublicTournamentConfig })
       ref={panelRef}
       className={isPaymentStep ? 'w-full' : 'bg-arena-900 border border-red-500/25 rounded-lg p-5 sm:p-8 space-y-6'}
     >
+      {step !== 4 && (
+        <nav aria-label={t('Registration steps')} className="mb-5">
+          <ol className="grid grid-cols-3 gap-2">
+            {registrationSteps.map(({ number, label }) => {
+              const hasErrors = stepHasErrors(number);
+              const complete = number < step && !hasErrors;
+              const current = number === step;
+              const stateLabel = hasErrors
+                ? t('Has errors')
+                : complete
+                  ? t('Complete')
+                  : current
+                    ? t('Current step')
+                    : t('Not started');
+              return (
+                <li key={number}>
+                  <button
+                    type="button"
+                    aria-current={current ? 'step' : undefined}
+                    aria-label={`${label}: ${stateLabel}`}
+                    onClick={() => number < step && setStep(number)}
+                    disabled={number >= step}
+                    className={`flex min-h-11 w-full items-center gap-2 rounded border px-2.5 py-2 text-left text-xs sm:text-sm ${
+                      hasErrors
+                        ? 'border-rose-500/70 text-rose-200'
+                        : current
+                          ? 'border-volt-400 text-white'
+                          : complete
+                            ? 'border-emerald-500/50 text-emerald-200'
+                            : 'border-slate-700 text-slate-400'
+                    } disabled:cursor-default disabled:opacity-100`}
+                  >
+                    <span className="grid h-6 w-6 shrink-0 place-items-center rounded-full border border-current text-xs font-bold">
+                      {hasErrors ? '!' : complete ? '✓' : number}
+                    </span>
+                    <span className="min-w-0 break-words">{label}</span>
+                  </button>
+                </li>
+              );
+            })}
+          </ol>
+        </nav>
+      )}
       {!isPaymentStep && (
         <>
           <div className="flex items-center justify-between border-b border-zinc-800 pb-4">
@@ -320,7 +837,7 @@ export function RegistrationForm({ config }: { config: PublicTournamentConfig })
           {error && (
             <div role="alert" className="flex items-start gap-2.5 bg-rose-950/70 border border-rose-500/40 text-rose-200 px-4 py-3 rounded text-sm">
               <AlertTriangle className="w-5 h-5 text-rose-400 shrink-0 mt-0.5" />
-              <span>{t(error)}</span>
+              <span>{displayError?.startsWith('Your registration was received') ? t(displayError) : displayError}</span>
             </div>
           )}
 
@@ -338,7 +855,13 @@ export function RegistrationForm({ config }: { config: PublicTournamentConfig })
             <label className="block text-xs font-bold uppercase tracking-wider text-slate-300 mb-2">
               1. {t('Choose Enabled Mode')}
             </label>
-            <div className="grid grid-cols-3 gap-2.5">
+            <div
+              id="mode-selection"
+              role="group"
+              tabIndex={-1}
+              aria-describedby={visibleError('mode') ? 'mode-error' : undefined}
+              className="grid grid-cols-3 gap-2.5"
+            >
               {(['SOLO', 'DUO', 'SQUAD'] as GameMode[]).map((m) => {
                 const enabled = config.enabledModes.includes(m);
                 const left = Math.max(0, (config.maxSlots[m] || 0) - (config.registeredCounts[m] || 0));
@@ -346,11 +869,22 @@ export function RegistrationForm({ config }: { config: PublicTournamentConfig })
                 return (
                   <button
                     key={m}
+                    id={mode === m ? 'mode' : undefined}
                     type="button"
                     disabled={!enabled || full}
-                    onClick={() => setMode(m)}
+                    aria-pressed={mode === m}
+                    onClick={() => {
+                      const nextData = { ...formData, mode: m };
+                      Object.keys(availabilityRequestRef.current).forEach(cancelAvailabilityCheck);
+                      setMode(m);
+                      markTouched('mode');
+                      setFieldIssue('mode');
+                      refreshTouchedTeamErrors(nextData, 'mode');
+                    }}
                     className={`p-3 rounded border text-left transition-colors ${
-                      mode === m
+                      mode === m && visibleError('mode')
+                        ? 'bg-rose-500/10 border-rose-500 text-white'
+                        : mode === m
                         ? 'bg-volt-500/15 border-volt-400 text-white'
                         : 'bg-arena-950 border-slate-800 text-slate-400 hover:border-slate-600'
                     } disabled:opacity-40 disabled:cursor-not-allowed`}
@@ -364,6 +898,10 @@ export function RegistrationForm({ config }: { config: PublicTournamentConfig })
                 );
               })}
             </div>
+            <InlineFieldError id="mode" message={visibleError('mode')} />
+            {checkingFields.has('mode') && (
+              <p role="status" className="mt-1 text-[13px] text-slate-300">{t('Checking...')}</p>
+            )}
           </div>
 
           {mode !== 'SOLO' && (
@@ -376,10 +914,21 @@ export function RegistrationForm({ config }: { config: PublicTournamentConfig })
                 type="text"
                 maxLength={40}
                 value={teamName}
-                onChange={(e) => setTeamName(e.target.value)}
+                onChange={(e) =>
+                  handleTeamFieldChange('teamName', e.target.value, (value) => setTeamName(value))
+                }
+                onBlur={(e) => handleTeamFieldBlur('teamName', e.target.value)}
+                aria-invalid={Boolean(visibleError('teamName'))}
+                aria-describedby={visibleError('teamName') ? 'teamName-error' : undefined}
                 placeholder={t('e.g., Baliadangi Warriors')}
-                className="w-full bg-arena-950 border border-slate-700 focus:border-volt-400 rounded px-3.5 py-2.5 text-sm text-white outline-none"
+                className={`min-h-11 w-full rounded border bg-arena-950 px-3.5 py-2.5 text-sm text-white outline-none focus:border-volt-400 ${
+                  visibleError('teamName') ? 'border-rose-500' : 'border-slate-700'
+                }`}
               />
+              <InlineFieldError id="teamName" message={visibleError('teamName')} />
+              {checkingFields.has('teamName') && (
+                <p role="status" className="mt-1 text-[13px] text-slate-300">{t('Checking...')}</p>
+              )}
             </div>
           )}
 
@@ -393,10 +942,18 @@ export function RegistrationForm({ config }: { config: PublicTournamentConfig })
                 type="text"
                 maxLength={40}
                 value={leaderName}
-                onChange={(e) => setLeaderName(e.target.value)}
+                onChange={(e) =>
+                  handleTeamFieldChange('leaderName', e.target.value, (value) => setLeaderName(value))
+                }
+                onBlur={() => handleTeamFieldBlur('leaderName', leaderName)}
+                aria-invalid={Boolean(visibleError('leaderName'))}
+                aria-describedby={visibleError('leaderName') ? 'leaderName-error' : undefined}
                 placeholder={t('Full name')}
-                className="w-full bg-arena-950 border border-slate-700 focus:border-volt-400 rounded px-3.5 py-2.5 text-sm text-white outline-none"
+                className={`min-h-11 w-full rounded border bg-arena-950 px-3.5 py-2.5 text-sm text-white outline-none focus:border-volt-400 ${
+                  visibleError('leaderName') ? 'border-rose-500' : 'border-slate-700'
+                }`}
               />
+              <InlineFieldError id="leaderName" message={visibleError('leaderName')} />
             </div>
 
             <div>
@@ -406,16 +963,29 @@ export function RegistrationForm({ config }: { config: PublicTournamentConfig })
               <input
                 id="leaderPhone"
                 type="tel"
-                maxLength={14}
+                inputMode="numeric"
+                autoComplete="tel"
+                maxLength={11}
                 value={leaderPhone}
-                onChange={(e) => setLeaderPhone(e.target.value)}
-                onBlur={(e) => {
-                  const normalizedPhone = normalizeBdPhone(e.target.value);
-                  if (normalizedPhone) setLeaderPhone(normalizedPhone);
-                }}
+                onChange={(e) =>
+                  handleTeamFieldChange(
+                    'leaderPhone',
+                    e.target.value.replace(/\D/g, '').slice(0, 11),
+                    (value) => setLeaderPhone(value)
+                  )
+                }
+                onBlur={() => handleTeamFieldBlur('leaderPhone', leaderPhone)}
+                aria-invalid={Boolean(visibleError('leaderPhone'))}
+                aria-describedby={visibleError('leaderPhone') ? 'leaderPhone-error' : undefined}
                 placeholder="01XXXXXXXXX"
-                className="w-full bg-arena-950 border border-slate-700 focus:border-volt-400 rounded px-3.5 py-2.5 text-sm text-white outline-none"
+                className={`min-h-11 w-full rounded border bg-arena-950 px-3.5 py-2.5 text-sm text-white outline-none focus:border-volt-400 ${
+                  visibleError('leaderPhone') ? 'border-rose-500' : 'border-slate-700'
+                }`}
               />
+              <InlineFieldError id="leaderPhone" message={visibleError('leaderPhone')} />
+              {checkingFields.has('leaderPhone') && (
+                <p role="status" className="mt-1 text-[13px] text-slate-300">{t('Checking...')}</p>
+              )}
             </div>
           </div>
 
@@ -425,25 +995,49 @@ export function RegistrationForm({ config }: { config: PublicTournamentConfig })
             </div>
             {activePlayers.map((p, idx) => (
               <div key={idx} className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 bg-arena-950/70 p-3 rounded border border-slate-800">
-                <input
-                  type="text"
-                  maxLength={40}
-                  value={p.name}
-                  onChange={(e) => updatePlayer(idx, 'name', e.target.value)}
-                  placeholder={t('Player {index} In-Game Name (IGN)', { index: idx + 1 })}
-                  aria-label={t('Player {index} In-Game Name', { index: idx + 1 })}
-                  className="bg-arena-900 border border-slate-700 focus:border-volt-400 rounded px-3 py-2 text-sm text-white outline-none"
-                />
-                <input
-                  type="text"
-                  inputMode="numeric"
-                  maxLength={12}
-                  value={p.uid}
-                  onChange={(e) => updatePlayer(idx, 'uid', e.target.value)}
-                  placeholder={t('Player {index} Free Fire UID (8–12 digits)', { index: idx + 1 })}
-                  aria-label={t('Player {index} Free Fire UID', { index: idx + 1 })}
-                  className="bg-arena-900 border border-slate-700 focus:border-volt-400 rounded px-3 py-2 text-sm text-white font-mono outline-none"
-                />
+                <div>
+                  <input
+                    id={`player-${idx}-name`}
+                    type="text"
+                    maxLength={40}
+                    value={p.name}
+                    onChange={(e) => updatePlayer(idx, 'name', e.target.value)}
+                    onBlur={() => handleTeamFieldBlur(`players.${idx}.name`, p.name)}
+                    placeholder={t('Player {index} In-Game Name (IGN)', { index: idx + 1 })}
+                    aria-label={t('Player {index} In-Game Name', { index: idx + 1 })}
+                    aria-invalid={Boolean(visibleError(`players.${idx}.name`))}
+                    aria-describedby={`player-${idx}-help${visibleError(`players.${idx}.name`) ? ` player-${idx}-name-error` : ''}`}
+                    className={`min-h-11 w-full rounded border bg-arena-900 px-3 py-2 text-sm text-white outline-none focus:border-volt-400 ${
+                      visibleError(`players.${idx}.name`) ? 'border-rose-500' : 'border-slate-700'
+                    }`}
+                  />
+                  <p id={`player-${idx}-help`} className="mt-1 text-[13px] leading-snug text-slate-400">
+                    {t('Copy the exact in-game name, including symbols, spaces and capital letters.')}
+                  </p>
+                  <InlineFieldError id={`player-${idx}-name`} message={visibleError(`players.${idx}.name`)} />
+                  {checkingFields.has(`players.${idx}.name`) && (
+                    <p role="status" className="mt-1 text-[13px] text-slate-300">{t('Checking...')}</p>
+                  )}
+                </div>
+                <div>
+                  <input
+                    id={`player-${idx}-uid`}
+                    type="text"
+                    inputMode="numeric"
+                    maxLength={12}
+                    value={p.uid}
+                    onChange={(e) => updatePlayer(idx, 'uid', e.target.value)}
+                    onBlur={() => handleTeamFieldBlur(`players.${idx}.uid`, p.uid)}
+                    placeholder={t('Player {index} Free Fire UID (8–12 digits)', { index: idx + 1 })}
+                    aria-label={t('Player {index} Free Fire UID', { index: idx + 1 })}
+                    aria-invalid={Boolean(visibleError(`players.${idx}.uid`))}
+                    aria-describedby={visibleError(`players.${idx}.uid`) ? `player-${idx}-uid-error` : undefined}
+                    className={`min-h-11 w-full rounded border bg-arena-900 px-3 py-2 text-sm font-mono text-white outline-none focus:border-volt-400 ${
+                      visibleError(`players.${idx}.uid`) ? 'border-rose-500' : 'border-slate-700'
+                    }`}
+                  />
+                  <InlineFieldError id={`player-${idx}-uid`} message={visibleError(`players.${idx}.uid`)} />
+                </div>
               </div>
             ))}
           </div>
@@ -462,10 +1056,22 @@ export function RegistrationForm({ config }: { config: PublicTournamentConfig })
                   type="text"
                   maxLength={40}
                   value={subName}
-                  onChange={(e) => setSubName(e.target.value)}
+                  onChange={(e) => handleTeamFieldChange('subName', e.target.value, (value) => setSubName(value))}
+                  onBlur={() => handleTeamFieldBlur('subName', subName)}
+                  aria-invalid={Boolean(visibleError('subName'))}
+                  aria-describedby={`subName-help${visibleError('subName') ? ' subName-error' : ''}`}
                   placeholder={t('Substitute in-game name')}
-                  className="bg-arena-950 border border-slate-700 focus:border-volt-400 rounded px-3 py-2 text-sm text-white outline-none"
+                  className={`min-h-11 w-full rounded border bg-arena-950 px-3 py-2 text-sm text-white outline-none focus:border-volt-400 ${
+                    visibleError('subName') ? 'border-rose-500' : 'border-slate-700'
+                  }`}
                 />
+                <p id="subName-help" className="mt-1 text-[13px] leading-snug text-slate-400">
+                  {t('Copy the exact in-game name, including symbols, spaces and capital letters.')}
+                </p>
+                <InlineFieldError id="subName" message={visibleError('subName')} />
+                {checkingFields.has('subName') && (
+                  <p role="status" className="mt-1 text-[13px] text-slate-300">{t('Checking...')}</p>
+                )}
               </div>
               <div>
                 <label htmlFor="subUid" className="mb-1 block text-xs font-semibold text-slate-300">
@@ -477,10 +1083,22 @@ export function RegistrationForm({ config }: { config: PublicTournamentConfig })
                   inputMode="numeric"
                   maxLength={12}
                   value={subUid}
-                  onChange={(e) => setSubUid(e.target.value)}
+                  onChange={(e) =>
+                    handleTeamFieldChange(
+                      'subUid',
+                      e.target.value.replace(/\D/g, '').slice(0, 12),
+                      (value) => setSubUid(value)
+                    )
+                  }
+                  onBlur={() => handleTeamFieldBlur('subUid', subUid)}
+                  aria-invalid={Boolean(visibleError('subUid'))}
+                  aria-describedby={visibleError('subUid') ? 'subUid-error' : undefined}
                   placeholder={t('8–12 digit Free Fire UID')}
-                  className="bg-arena-950 border border-slate-700 focus:border-volt-400 rounded px-3 py-2 text-sm text-white font-mono outline-none"
+                  className={`min-h-11 w-full rounded border bg-arena-950 px-3 py-2 text-sm font-mono text-white outline-none focus:border-volt-400 ${
+                    visibleError('subUid') ? 'border-rose-500' : 'border-slate-700'
+                  }`}
                 />
+                <InlineFieldError id="subUid" message={visibleError('subUid')} />
               </div>
             </div>
           </div>
@@ -488,9 +1106,8 @@ export function RegistrationForm({ config }: { config: PublicTournamentConfig })
           <div className="flex justify-end pt-2">
             <button
               type="button"
-              disabled={checkingRegistration}
               onClick={handleReviewRoster}
-              className="inline-flex items-center gap-2 bg-volt-500 hover:bg-volt-400 disabled:cursor-wait disabled:opacity-50 text-white font-display font-bold uppercase tracking-wider px-6 py-2.5 rounded transition-colors"
+              className="inline-flex min-h-11 items-center gap-2 rounded bg-volt-500 px-6 py-2.5 font-display font-bold uppercase tracking-wider text-white transition-colors hover:bg-volt-400"
             >
               {checkingRegistration ? t('Checking Registration...') : t('Review Roster')}
               <ArrowRight className="w-4 h-4" />
@@ -541,18 +1158,15 @@ export function RegistrationForm({ config }: { config: PublicTournamentConfig })
             <button
               type="button"
               onClick={() => setStep(1)}
-              className="inline-flex items-center gap-1.5 text-sm font-semibold text-zinc-300 hover:text-white px-4 py-2"
+              className="inline-flex min-h-11 items-center gap-1.5 px-4 py-2 text-sm font-semibold text-zinc-300 hover:text-white"
             >
               <ArrowLeft className="w-4 h-4" />
               {t('Edit Details')}
             </button>
             <button
               type="button"
-              onClick={() => {
-                setError(null);
-                setStep(3);
-              }}
-              className="inline-flex items-center gap-2 bg-volt-500 hover:bg-volt-400 text-white font-display font-bold uppercase tracking-wider px-6 py-2.5 rounded transition-colors"
+              onClick={handleProceedToPayment}
+              className="inline-flex min-h-11 items-center gap-2 rounded bg-volt-500 px-6 py-2.5 font-display font-bold uppercase tracking-wider text-white transition-colors hover:bg-volt-400"
             >
               {t('Proceed to Payment')}
               <ArrowRight className="w-4 h-4" />
@@ -571,16 +1185,51 @@ export function RegistrationForm({ config }: { config: PublicTournamentConfig })
           paymentMethod={paymentMethod}
           senderPhone={senderPhone}
           transactionId={transactionId}
-          error={error}
+          error={displayError}
+          fieldErrors={fieldErrors}
+          touchedFields={touchedFields}
           submitting={submitting}
           rulebookAccepted={rulebookAccepted}
           onRulebookAcceptedChange={(accepted) => {
             setRulebookAccepted(accepted);
-            if (accepted) setError(null);
+            markTouched('rulebookAccepted');
+            setFieldIssue(
+              'rulebookAccepted',
+              accepted ? undefined : createRegistrationIssue('rulebookAccepted', 'RULEBOOK_REQUIRED', locale)
+            );
+            setError(null);
           }}
-          onPaymentMethodChange={setPaymentMethod}
-          onSenderPhoneChange={setSenderPhone}
-          onTransactionIdChange={setTransactionId}
+          onPaymentMethodChange={(method) => {
+            setPaymentMethod(method);
+            if (touchedFields.has('paymentMethod')) {
+              const nextData = { ...formData, paymentMethod: method };
+              setFieldIssue(
+                'paymentMethod',
+                validatePaymentStep(nextData, locale).find((issue) => issue.field === 'paymentMethod')
+              );
+            }
+          }}
+          onSenderPhoneChange={(value) => {
+            setSenderPhone(value);
+            setFieldIssue('senderPhone');
+            if (touchedFields.has('senderPhone')) {
+              const nextData = { ...formData, senderPhone: value };
+              setFieldIssue('senderPhone', validatePaymentStep(nextData, locale).find((issue) => issue.field === 'senderPhone'));
+            }
+          }}
+          onTransactionIdChange={(value) => {
+            setTransactionId(value);
+            setFieldIssue('transactionId');
+            if (touchedFields.has('transactionId')) {
+              const nextData = { ...formData, transactionId: value };
+              setFieldIssue('transactionId', validatePaymentStep(nextData, locale).find((issue) => issue.field === 'transactionId'));
+            }
+          }}
+          onPaymentFieldBlur={(field) => {
+            markTouched(field);
+            const issue = validatePaymentStep(formData, locale).find((candidate) => candidate.field === field);
+            setFieldIssue(field, issue);
+          }}
           onClearError={() => setError(null)}
           onBack={() => setStep(2)}
           onSubmit={handleSubmit}
@@ -611,7 +1260,7 @@ export function RegistrationForm({ config }: { config: PublicTournamentConfig })
               <button
                 type="button"
                 onClick={copyTeamCode}
-                className="inline-flex items-center gap-1.5 bg-volt-500 hover:bg-volt-400 text-white text-xs font-bold uppercase px-3 py-2 rounded transition-colors"
+                className="inline-flex min-h-11 items-center gap-1.5 rounded bg-volt-500 px-3 py-2 text-xs font-bold uppercase text-white transition-colors hover:bg-volt-400"
               >
                 <Copy className="w-3.5 h-3.5" />
                 {copied ? t('Copied!') : t('Copy')}

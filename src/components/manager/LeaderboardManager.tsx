@@ -74,6 +74,7 @@ type JsonResponse = {
 
 interface LeaderboardManagerProps {
   isActive: boolean;
+  enabledModes: GameMode[];
 }
 
 const MODE_LABEL: Record<GameMode, string> = {
@@ -90,6 +91,10 @@ const ACTION_LABELS: Record<string, string> = {
   DELETE_DAY: 'Deleted tournament day',
   UPDATE_SCORING: 'Updated scoring rules',
 };
+
+function normalizedEntryName(name: string): string {
+  return name.trim().toLowerCase();
+}
 
 function finiteNumber(value: string): number {
   const number = Number(value);
@@ -196,12 +201,12 @@ function readJson(payload: unknown): JsonResponse | null {
   };
 }
 
-export function LeaderboardManager({ isActive }: LeaderboardManagerProps) {
+export function LeaderboardManager({ isActive, enabledModes }: LeaderboardManagerProps) {
   const router = useRouter();
   const [data, setData] = useState<ManagerLeaderboardData | null>(null);
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState<string | null>(null);
-  const [mode, setMode] = useState<GameMode>('SOLO');
+  const [mode, setMode] = useState<GameMode>(enabledModes[0] ?? 'SOLO');
   const [activeDay, setActiveDay] = useState(1);
   const [selectedMatchId, setSelectedMatchId] = useState<string | null>(null);
   const [matchDay, setMatchDay] = useState(1);
@@ -244,6 +249,9 @@ export function LeaderboardManager({ isActive }: LeaderboardManagerProps) {
     [modeData, selectedMatch]
   );
   const entries = useMemo(() => modeData?.entries ?? [], [modeData]);
+  const manualNameIsDuplicate = entries.some(
+    (entry) => normalizedEntryName(entry.entryName) === normalizedEntryName(manualName)
+  );
   const scoring = modeData?.scoring ?? null;
   const playerCount = getPlayerCount(mode);
   const visibleManualPlayers = manualPlayers.slice(0, playerCount);
@@ -337,6 +345,14 @@ export function LeaderboardManager({ isActive }: LeaderboardManagerProps) {
   );
 
   const availableTeams = data?.availableTeams[mode] ?? [];
+  const selectedTeam = availableTeams.find((team) => team.registrationId === teamToAdd);
+  const approvedTeamNameIsDuplicate = Boolean(
+    selectedTeam &&
+      entries.some(
+        (entry) =>
+          normalizedEntryName(entry.entryName) === normalizedEntryName(selectedTeam.entryName)
+      )
+  );
 
   const usedEntryIds = useMemo(
     () => new Set((modeData?.results ?? []).map((result) => result.entryId)),
@@ -572,7 +588,7 @@ export function LeaderboardManager({ isActive }: LeaderboardManagerProps) {
         }
 
         const payload = result.data as ManagerLeaderboardData;
-        const initialMode: GameMode = 'SOLO';
+        const initialMode = enabledModes[0] ?? 'SOLO';
         const firstMatch = sortMatches(payload.modes[initialMode].matches)[0] ?? null;
         const initialDay = firstMatch
           ? normalizeMatchDay(firstMatch.day)
@@ -601,10 +617,10 @@ export function LeaderboardManager({ isActive }: LeaderboardManagerProps) {
     return () => {
       cancelled = true;
     };
-  }, [hydrateMatch, hydrateScoring, request]);
+  }, [enabledModes, hydrateMatch, hydrateScoring, request]);
 
   const switchMode = (nextMode: GameMode) => {
-    if (nextMode === mode || !data) return;
+    if (nextMode === mode || !data || !enabledModes.includes(nextMode)) return;
     if (dirty) {
       showToast('Save or discard your unsaved changes before switching modes.', 'error');
       return;
@@ -813,6 +829,10 @@ export function LeaderboardManager({ isActive }: LeaderboardManagerProps) {
 
   const createMatch = async (targetDay = activeDay) => {
     if (!data) return;
+    if (!dayNumbers.includes(targetDay)) {
+      showToast('Add a tournament day before creating a match.', 'error');
+      return;
+    }
     if (matchDirty) {
       showToast('Save or discard the current match edits before adding another match.', 'error');
       return;
@@ -1152,6 +1172,10 @@ export function LeaderboardManager({ isActive }: LeaderboardManagerProps) {
       showToast('Choose an approved team to add.', 'error');
       return;
     }
+    if (approvedTeamNameIsDuplicate) {
+      showToast('A team with this name already exists in this mode.', 'error');
+      return;
+    }
     setBusy('entry');
     try {
       const result = await request('/api/manager/leaderboard/entry/add', {
@@ -1179,6 +1203,10 @@ export function LeaderboardManager({ isActive }: LeaderboardManagerProps) {
     const name = manualName.trim();
     if (name.length < 2) {
       showToast('Manual entry name must be at least 2 characters.', 'error');
+      return;
+    }
+    if (manualNameIsDuplicate) {
+      showToast('A team with this name already exists in this mode.', 'error');
       return;
     }
     const players = visibleManualPlayers.map((player) => player.trim());
@@ -1261,7 +1289,7 @@ export function LeaderboardManager({ isActive }: LeaderboardManagerProps) {
         ...current,
         [entryId]: {
           placement: String(placement),
-          kills: Array.from({ length: playerCount }, () => '0'),
+          kills: Array.from({ length: playerCount }, () => ''),
         },
       };
     });
@@ -1353,13 +1381,15 @@ export function LeaderboardManager({ isActive }: LeaderboardManagerProps) {
         <div className="flex flex-wrap items-center gap-1.5" role="group" aria-label="Game mode">
           {LEADERBOARD_MODES.map((item) => {
             const active = item === mode;
+            const enabled = enabledModes.includes(item);
             return (
               <button
                 key={item}
                 type="button"
                 onClick={() => switchMode(item)}
+                disabled={!enabled}
                 aria-pressed={active}
-                className={`clip-cta inline-flex min-h-10 items-center justify-center px-3 font-display text-xs font-bold uppercase tracking-wider transition focus:outline-none focus-visible:ring-2 focus-visible:ring-volt-300 ${
+                className={`clip-cta inline-flex min-h-10 items-center justify-center px-3 font-display text-xs font-bold uppercase tracking-wider transition focus:outline-none focus-visible:ring-2 focus-visible:ring-volt-300 disabled:cursor-not-allowed disabled:opacity-35 ${
                   active
                     ? 'bg-volt-500 text-white shadow-[0_8px_24px_rgba(225,29,56,0.2)]'
                     : 'border border-white/10 bg-white/[0.03] text-zinc-300 hover:border-white/20 hover:text-white'
@@ -1519,7 +1549,12 @@ export function LeaderboardManager({ isActive }: LeaderboardManagerProps) {
                 <button
                   type="button"
                   onClick={() => void createMatch()}
-                  disabled={busy !== null || matchDirty}
+                  disabled={busy !== null || matchDirty || !dayNumbers.includes(activeDay)}
+                  title={
+                    dayNumbers.includes(activeDay)
+                      ? 'Create a match for this day'
+                      : 'Add a day before creating a match'
+                  }
                   className="inline-flex min-h-9 shrink-0 items-center gap-1 rounded border border-white/15 bg-white/[0.04] px-2.5 font-display text-[11px] font-bold uppercase tracking-wider text-zinc-200 transition hover:border-volt-400/40 hover:text-white disabled:cursor-not-allowed disabled:opacity-40 focus:outline-none focus-visible:ring-2 focus-visible:ring-volt-300"
                 >
                   <Plus className="h-3 w-3" aria-hidden="true" /> Match
@@ -1733,6 +1768,7 @@ export function LeaderboardManager({ isActive }: LeaderboardManagerProps) {
                                   aria-label={`Kills for ${
                                     entry.players[index] || `player ${index + 1}`
                                   } of ${entry.entryName}`}
+                                  placeholder="0"
                                   className="w-12 rounded border border-white/10 bg-[#090306] px-1 py-1 text-center font-mono text-sm text-white outline-none focus:border-volt-400 focus:ring-1 focus:ring-volt-400"
                                 />
                                 {playerCount > 1 && (
@@ -1922,11 +1958,16 @@ export function LeaderboardManager({ isActive }: LeaderboardManagerProps) {
                             <button
                               type="button"
                               onClick={() => void addApprovedTeam()}
-                              disabled={busy !== null || !teamToAdd}
+                              disabled={busy !== null || !teamToAdd || approvedTeamNameIsDuplicate}
                               className="inline-flex min-h-9 items-center justify-center gap-1.5 rounded border border-white/15 bg-white/[0.04] px-3 font-display text-[11px] font-bold uppercase tracking-wider text-zinc-200 transition hover:border-volt-400/40 hover:text-white disabled:cursor-not-allowed disabled:opacity-35 focus:outline-none focus-visible:ring-2 focus-visible:ring-volt-400"
                             >
                               <Plus className="h-3.5 w-3.5" aria-hidden="true" /> Add team
                             </button>
+                            {approvedTeamNameIsDuplicate && (
+                              <p role="alert" className="text-[9px] text-rose-300">
+                                A team with this name already exists in {mode}.
+                              </p>
+                            )}
                           </div>
                           <p className="mt-1 text-[9px] text-zinc-600">
                             Only approved registrations with an approved payment appear here.
@@ -1970,11 +2011,20 @@ export function LeaderboardManager({ isActive }: LeaderboardManagerProps) {
                             <button
                               type="button"
                               onClick={() => void addManualEntry()}
-                              disabled={busy !== null || manualName.trim().length < 2}
+                              disabled={
+                                busy !== null ||
+                                manualName.trim().length < 2 ||
+                                manualNameIsDuplicate
+                              }
                               className="inline-flex min-h-9 items-center justify-center gap-1.5 rounded border border-white/15 bg-white/[0.04] px-3 font-display text-[11px] font-bold uppercase tracking-wider text-zinc-200 transition hover:border-volt-400/40 hover:text-white disabled:cursor-not-allowed disabled:opacity-35 focus:outline-none focus-visible:ring-2 focus-visible:ring-volt-400"
                             >
                               <Plus className="h-3.5 w-3.5" aria-hidden="true" /> Add manual entry
                             </button>
+                            {manualNameIsDuplicate && (
+                              <p role="alert" className="text-[9px] text-rose-300">
+                                A team with this name already exists in {mode}.
+                              </p>
+                            )}
                           </div>
                           <p className="mt-1 text-[9px] text-zinc-600">
                             Leave player names blank to auto-name them. Manual entries never create a
@@ -2055,7 +2105,12 @@ export function LeaderboardManager({ isActive }: LeaderboardManagerProps) {
                   <button
                     type="button"
                     onClick={() => void createMatch()}
-                    disabled={busy !== null}
+                    disabled={busy !== null || !dayNumbers.includes(activeDay)}
+                    title={
+                      dayNumbers.includes(activeDay)
+                        ? 'Create a match for this day'
+                        : 'Add a day before creating a match'
+                    }
                     className="clip-cta mt-3 inline-flex min-h-9 items-center gap-1.5 bg-volt-500 px-3 font-display text-[11px] font-bold uppercase tracking-wider text-white transition-colors hover:bg-volt-400 disabled:opacity-40 focus:outline-none focus-visible:ring-2 focus-visible:ring-volt-300"
                   >
                     <Plus className="h-3.5 w-3.5" aria-hidden="true" /> Match

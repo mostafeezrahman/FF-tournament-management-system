@@ -286,7 +286,7 @@ function Podium({
           className="fixed inset-0 z-50 bg-black/80 backdrop-blur-sm overflow-y-auto animate-in fade-in duration-200"
           onClick={() => setSelectedStanding(null)}
         >
-          <div className="flex min-h-full items-center justify-center mt-6 pt-52 pb-4 sm:pt-11 sm:pb-6 px-4">
+          <div className="flex min-h-full items-center justify-center px-4 py-4 sm:py-6">
             <div
               className="relative w-full max-w-md rounded-xl border border-white/20 bg-zinc-950 p-6 shadow-2xl shadow-volt-500/10"
               onClick={(e) => e.stopPropagation()}

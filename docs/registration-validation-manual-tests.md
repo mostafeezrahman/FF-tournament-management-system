@@ -1,0 +1,18 @@
+# Registration validation manual tests
+
+Run these checks with the latest `apps-script/Code.gs` deployed, a test tournament in `OPEN` status, and test payment numbers. Use a disposable spreadsheet or remove test registrations after checking server-side duplicates and slots.
+
+1. **Team name:** In Duo and Squad, leave it blank, enter fewer than 2 or more than 40 characters, and add leading/trailing spaces. Blur and press Next; each error should appear under the team name, and valid input should clear it.
+2. **Player names:** Leave an IGN blank and test 1 and 41 characters. Confirm the exact-name help text remains under every player field and a name containing symbols is preserved unchanged.
+3. **Roster duplicates:** Enter the same IGN twice with different case and repeated spaces. Confirm the later field reports an in-team duplicate. Register the name in another active test team and confirm the blur-time check reports the cross-team duplicate in English and Bengali.
+4. **UIDs:** Test letters, fewer than 8 digits, more than 12 digits, and duplicate UIDs within a roster. After correcting a touched duplicate, confirm stale errors clear from every affected UID; an untouched UID should not show an error before blur or Next.
+5. **Captain and sender phones:** Paste a formatted number, a country-code number, a 10-digit number, and an 11-digit number not starting with `01`. Confirm input accepts digits only and only a Bangladesh `01` number with 11 digits passes.
+6. **Team modes and slots:** Test Solo, Duo, and Squad player counts. Confirm disabled or full modes cannot be selected, and that selecting an enabled mode with an open slot does not show a mode error. If registration is closed or the saved mode is no longer enabled/has no slots, press Next and confirm the localized mode error appears under the selector. Confirm the other modes' entered player data remains when switching modes; final submission still enforces the latest server-side slot state.
+7. **Substitute:** Enter only a substitute name or only a UID, then test invalid length and a UID matching a starter. Confirm the error appears under the field that needs correction.
+8. **Payment:** Test invalid sender phone, empty/short/overlong Transaction ID, punctuation in the Transaction ID, and a repeated Transaction ID. Confirm errors sit under the sender, Transaction ID, or rulebook control; agreement is required.
+9. **Step gating and navigation:** Leave several current-step fields invalid and press Next. Confirm all current-step errors render together, the first invalid field receives focus, and payment cannot be reached. Navigate back and forward without losing values.
+10. **Server errors:** Cause a cross-team IGN/team-name duplicate or fill the selected mode after the form loads. Submit and confirm the returned `{field, code, message}` is placed under the corresponding field and returns to the exact step.
+11. **Network retry:** Disconnect the browser before availability check and before submit. Confirm a clear retry message appears, values remain, and retrying after reconnect works.
+12. **Draft restoration:** Fill team/player and payment fields, refresh the same tab, and confirm the step and team/player values are restored from `sessionStorage`. Confirm sender phone and Transaction ID are blank and must be re-entered.
+13. **Bengali and accessibility:** Switch to Bengali and repeat invalid cases, then switch languages while an error is visible. Confirm messages update to the selected language, use the Bengali font without uppercase/letter spacing, are at least 13px and wrap on a narrow viewport. Verify `aria-invalid`, `aria-describedby`, alert announcements, 44px controls, first-error focus/scroll, and reduced-motion behavior.
+

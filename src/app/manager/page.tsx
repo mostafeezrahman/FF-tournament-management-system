@@ -1,6 +1,6 @@
 'use client';
 
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import Image from 'next/image';
 import dynamic from 'next/dynamic';
@@ -22,6 +22,7 @@ import {
 import { NewsFeed } from '@/components/NewsFeed';
 import { TimelineManager } from '@/components/TimelineManager';
 import { LeaderboardManager } from '@/components/manager/LeaderboardManager';
+import { LEADERBOARD_MODES } from '@/lib/leaderboardTypes';
 import { normalizeTournamentName, normalizeWalletNumber, type NewsPost } from '@/lib/types';
 import { normalizeBdPhone } from '@/lib/validation';
 
@@ -100,6 +101,15 @@ export default function ManagerDashboardPage() {
   const [modeFilter, setModeFilter] = useState('ALL');
   const [statusFilter, setStatusFilter] = useState('ALL');
   const [bannerMsg, setBannerMsg] = useState<string | null>(null);
+  const enabledLeaderboardModes = useMemo(() => {
+    const configuredModes = new Set(
+      String(data?.config.enabled_modes ?? '')
+        .split(',')
+        .map((item) => item.trim().toUpperCase())
+    );
+    const enabled = LEADERBOARD_MODES.filter((mode) => configuredModes.has(mode));
+    return enabled.length ? enabled : [...LEADERBOARD_MODES];
+  }, [data?.config.enabled_modes]);
 
   useEffect(() => {
     if (new URLSearchParams(window.location.search).get('tab') === 'rulebook') {
@@ -271,7 +281,6 @@ export default function ManagerDashboardPage() {
 
   const pendingCount = data.teams.filter((t) => t.payment?.status === 'PENDING').length;
   const approvedCount = data.teams.filter((t) => t.payment?.status === 'APPROVED').length;
-
   return (
     <div className="min-h-screen bg-arena-950 text-slate-100">
       <header className="border-b border-white/10 bg-arena-900/95">
@@ -411,7 +420,10 @@ export default function ManagerDashboardPage() {
 
         {leaderboardOpened && (
           <div className={tab === 'leaderboard' ? 'min-w-0' : 'hidden'}>
-            <LeaderboardManager isActive={tab === 'leaderboard'} />
+            <LeaderboardManager
+              isActive={tab === 'leaderboard'}
+              enabledModes={enabledLeaderboardModes}
+            />
           </div>
         )}
 

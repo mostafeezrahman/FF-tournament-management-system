@@ -940,6 +940,8 @@ The homepage never writes data.
   - `CLOSED` shows a closed message.
   - `SETUP` shows a setup-in-progress message.
 - After registration, players can copy the Team Code or download a text receipt. The approved-team PDF remains available from status lookup.
+- Team and payment validation runs per field on blur and again as the user edits a touched field. A step cannot advance with invalid data; errors are shown under their fields in the current locale. Earlier-step server errors return the player to that step.
+- Team/player details and the current step are saved in tab-scoped `sessionStorage` and restored after a refresh. Sender phone and Transaction ID are intentionally excluded; re-enter them after a refresh. The draft is removed after successful registration.
 - Player-facing interface labels and the approved-team PDF support English and Bengali. The stylized BOOYAH hero/footer artwork and brand headings remain English.
 
 #### Registration wizard steps
@@ -1018,25 +1020,27 @@ Organizer sets registration_status = OPEN and payment numbers
         │
 Player opens /register
         │
-Selects mode → roster → captain details → payment claim
+Selects mode → team/roster → review → payment claim
         │
-Browser validates locally (validation.ts)
+Browser validates the current step and checks names, captain phone, and slots as fields are blurred
         │
 POST /api/public/register
         │
-Next.js validates again, then calls Apps Script public.register
+Next.js validates again and calls Apps Script public.register
         │
 Apps Script:
   rate limit (10 / IP / 10 min)
   script lock
   registration_status must be OPEN
   mode must be enabled
-  roster size and UIDs
-  phone normalization
+  team/player names and UIDs
+  captain and sender phone format
   payment method + sender phone + TrxID
+  Rulebook agreement
   amount == configured fee
   slots remaining
   phone not already active in this mode
+  team/IGN names not already in use
   TrxID not already used
         │
 Writes TEAM_REGISTRATIONS (status PENDING)
@@ -1046,19 +1050,19 @@ Returns raw Team Code once
 Player saves Team Code
 ```
 
+Validation errors return `{ field, code, message }` items and render under their matching fields; errors for team/roster fields return to step 1 and payment fields remain on step 3. Availability checks use `POST /api/public/registration-availability`. Network/server failures show a retry message without clearing the saved draft.
+
+The [registration validation manual test list](./docs/registration-validation-manual-tests.md) covers step gating, name/slot checks, refresh restoration, Bengali, and mobile accessibility.
+
 What can go wrong and what the player sees:
 
 | Cause | Message |
 | --- | --- |
-| Registration closed or setup | “Registration is currently closed.” |
-| Mode disabled | “Selected tournament mode is not enabled.” |
-| Wrong roster size | “SQUAD requires exactly 4 player(s).” |
-| Bad UID | “All required players must have a valid IGN and Free Fire UID (8-12 digits).” |
-| Duplicate UID | “Duplicate Free Fire UIDs within the same roster are not allowed.” |
-| Bad amount | “Submitted amount does not match the entry fee of X BDT.” |
-| Full mode | “SQUAD slots are full.” |
-| Phone already registered | “This phone number already has an active registration in SQUAD.” |
-| TrxID reused | “This Transaction ID has already been submitted.” |
+| Registration closed or setup | Localized message under the mode selector |
+| Mode full | Localized message under the mode selector, checked on selection and submission |
+| Team/IGN name already used | Localized message under that name field, checked on blur and submission |
+| Invalid phone, UID, or Transaction ID | Localized message under the relevant field |
+| TrxID reused or amount changed | Localized message under the Transaction ID or fee field |
 | Too many attempts | “Too many requests. Please wait a few minutes and try again.” |
 
 ### Workflow 2: An organizer verifies a payment
@@ -1340,7 +1344,16 @@ Response shape:
 - **200:** `{ ok: true, data: { alreadyRegistered: boolean } }`
 - **400:** invalid mode or phone, or upstream rejection
 
-The registration form runs this check before the payment step. The final registration endpoint repeats the check to prevent duplicates if another request registers the phone in the meantime.
+This endpoint remains available for clients that need a captain-phone-only check. The registration wizard uses the field-scoped availability endpoint below; final registration repeats the phone check to prevent races.
+
+#### `POST /api/public/registration-availability`
+
+- **Auth:** none (rate-limited by IP in Apps Script)
+- **Calls:** `public.checkRegistrationAvailability`
+- **Body:** `{ "mode": "SQUAD", "field": "players.0.name", "value": "IGN One" }` (the field can also be `mode`, `teamName`, `leaderPhone`, or `subName`)
+- **200:** `{ ok: true, data: { available: true } }`
+- **400:** `{ ok: false, error, errors: [{ field, code, message }] }` for a closed/full/disabled mode or duplicate value
+- **502:** backend/network failure
 
 #### `POST /api/public/register`
 
@@ -1348,7 +1361,8 @@ The registration form runs this check before the payment step. The final registr
 - **Calls:** `public.register`
 - **Body:** registration submission (see below)
 - **200:** `{ ok: true, data: { registrationId, paymentId, teamCode, mode, teamName, paymentStatus, amount } }`
-- **400:** validation error or upstream rejection
+- **400:** `{ ok: false, error, errors: [{ field, code, message }] }` for field validation/conflicts
+- **502:** backend/network failure
 - **400:** malformed JSON
 
 Request body:
@@ -1370,7 +1384,8 @@ Request body:
   "paymentMethod": "BKASH",
   "senderPhone": "01712345678",
   "transactionId": "BHG78K9L2P",
-  "amount": 400
+  "amount": 400,
+  "rulebookAccepted": true
 }
 ```
 
@@ -1931,6 +1946,8 @@ Expected results:
 - **Backend:** `OK` plus the tournament name and registration status.
 
 There is currently **no automated test suite**. The checks above are static/build checks plus one live backend probe. Use the manual smoke test below before each event.
+
+For field-level English/Bengali validation, step gating, duplicate checks, refresh drafts, and accessibility, also follow the [registration validation manual test list](./docs/registration-validation-manual-tests.md).
 
 ### Manual smoke test
 

@@ -11,6 +11,7 @@ export interface AppsScriptResponse<T = unknown> {
   data?: T;
   error?: string;
   code?: string;
+  errors?: Array<{ field: string; code: string; message: string }>;
   upstreamStatus?: number;
 }
 
