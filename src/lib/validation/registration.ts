@@ -36,10 +36,12 @@ export type RegistrationIssueCode =
   | 'PLAYER_NAME_TAKEN'
   | 'PLAYER_UID_FORMAT'
   | 'PLAYER_UID_DUPLICATE'
+  | 'PLAYER_UID_TAKEN'
   | 'SUBSTITUTE_PAIR_REQUIRED'
   | 'SUBSTITUTE_NAME_LENGTH'
   | 'SUBSTITUTE_UID_FORMAT'
   | 'SUBSTITUTE_UID_DUPLICATE'
+  | 'SUBSTITUTE_UID_TAKEN'
   | 'PAYMENT_METHOD_INVALID'
   | 'SENDER_PHONE_FORMAT'
   | 'TRANSACTION_ID_REQUIRED'
@@ -151,6 +153,10 @@ const validationMessages: Record<RegistrationIssueCode, Record<Locale, string>> 
     en: 'Each player must have a different Free Fire UID.',
     bn: 'প্রত্যেক খেলোয়াড়ের Free Fire UID আলাদা হতে হবে।',
   },
+  PLAYER_UID_TAKEN: {
+    en: 'This Free Fire UID is already used by another active registration.',
+    bn: 'এই Free Fire UID অন্য একটি সক্রিয় নিবন্ধনে ব্যবহৃত হয়েছে।',
+  },
   SUBSTITUTE_PAIR_REQUIRED: {
     en: 'Enter both the substitute’s in-game name and UID, or leave both blank.',
     bn: 'বিকল্প খেলোয়াড়ের গেমের নাম ও UID দুটিই লিখুন, অথবা দুটিই ফাঁকা রাখুন।',
@@ -166,6 +172,10 @@ const validationMessages: Record<RegistrationIssueCode, Record<Locale, string>> 
   SUBSTITUTE_UID_DUPLICATE: {
     en: 'The substitute UID must be different from every starting player UID.',
     bn: 'বিকল্প খেলোয়াড়ের UID মূল দলের সব UID থেকে আলাদা হতে হবে।',
+  },
+  SUBSTITUTE_UID_TAKEN: {
+    en: 'This substitute UID is already used by another active registration.',
+    bn: 'এই বিকল্প খেলোয়াড়ের UID অন্য একটি সক্রিয় নিবন্ধনে ব্যবহৃত হয়েছে।',
   },
   PAYMENT_METHOD_INVALID: {
     en: 'Choose bKash or Nagad as the payment method.',

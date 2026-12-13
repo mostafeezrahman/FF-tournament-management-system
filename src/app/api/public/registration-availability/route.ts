@@ -7,10 +7,15 @@ const availableFields = new Set<RegistrationField>([
   'teamName',
   'leaderPhone',
   'subName',
+  'subUid',
   'players.0.name',
+  'players.0.uid',
   'players.1.name',
+  'players.1.uid',
   'players.2.name',
+  'players.2.uid',
   'players.3.name',
+  'players.3.uid',
 ]);
 
 export async function POST(req: NextRequest) {

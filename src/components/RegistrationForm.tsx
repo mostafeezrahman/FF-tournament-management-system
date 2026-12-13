@@ -107,6 +107,18 @@ function omitPersistedPaymentDetails(receipt: RegistrationReceipt): Registration
   return persistedReceipt;
 }
 
+function createRequestTimeout(timeoutMs: number) {
+  const controller = typeof AbortController === 'undefined' ? null : new AbortController();
+  const timer = window.setTimeout(() => {
+    if (controller) controller.abort();
+  }, timeoutMs);
+
+  return {
+    signal: controller ? controller.signal : undefined,
+    clear: () => window.clearTimeout(timer),
+  };
+}
+
 function InlineFieldError({ id, message }: { id: string; message?: string }) {
   if (!message) return null;
   return (
@@ -446,7 +458,11 @@ export function RegistrationForm({ config }: { config: PublicTournamentConfig })
     setFieldIssue(field, localIssue);
     if (
       localIssue ||
-      (field !== 'teamName' && field !== 'leaderPhone' && field !== 'subName' && !/^players\.\d+\.name$/.test(field))
+      (field !== 'teamName' &&
+        field !== 'leaderPhone' &&
+        field !== 'subName' &&
+        field !== 'subUid' &&
+        !/^players\.\d+\.(name|uid)$/.test(field))
     ) {
       return;
     }
@@ -498,15 +514,20 @@ export function RegistrationForm({ config }: { config: PublicTournamentConfig })
 
       setCheckingFields((previous) => new Set(previous).add(field));
       setError((previous) =>
-        previous === 'CHECK_FAILED' || previous === 'AVAILABILITY_UNAVAILABLE' ? null : previous
+        previous === 'CHECK_FAILED' ||
+        previous === 'AVAILABILITY_UNAVAILABLE' ||
+        previous === 'AVAILABILITY_SETUP_REQUIRED'
+          ? null
+          : previous
       );
       const run = async () => {
+        const requestTimeout = createRequestTimeout(35_000);
         try {
           const response = await fetch('/api/public/registration-availability', {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify({ mode: checkedMode, field, value }),
-            signal: AbortSignal.timeout(35_000),
+            signal: requestTimeout.signal,
           });
           const result = await response.json();
           if (availabilityRequestRef.current[field] !== requestId) {
@@ -539,6 +560,7 @@ export function RegistrationForm({ config }: { config: PublicTournamentConfig })
           }
           finish({ available: false });
         } finally {
+          requestTimeout.clear();
           if (availabilityRequestRef.current[field] === requestId) {
             setCheckingFields((previous) => {
               const next = new Set(previous);
@@ -599,7 +621,9 @@ export function RegistrationForm({ config }: { config: PublicTournamentConfig })
       ['leaderPhone', leaderPhone],
       ...(mode === 'SOLO' ? [] : [['teamName', teamName] as [RegistrationField, string]]),
       ...activePlayers.map((player, index) => [`players.${index}.name`, player.name] as [RegistrationField, string]),
+      ...activePlayers.map((player, index) => [`players.${index}.uid`, player.uid] as [RegistrationField, string]),
       ...(subName.trim() ? [['subName', subName] as [RegistrationField, string]] : []),
+      ...(subUid.trim() ? [['subUid', subUid] as [RegistrationField, string]] : []),
     ];
     const results = await Promise.all(
       availabilityFields.map(([field, value]) => checkAvailability(field, value, false))
@@ -662,12 +686,13 @@ export function RegistrationForm({ config }: { config: PublicTournamentConfig })
     };
 
     setSubmitting(true);
+    const requestTimeout = createRequestTimeout(35_000);
     try {
       const response = await fetch('/api/public/register', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(payload),
-        signal: AbortSignal.timeout(35_000),
+        signal: requestTimeout.signal,
       });
       const result = await response.json();
       if (!response.ok || !result.ok) {
@@ -745,6 +770,7 @@ export function RegistrationForm({ config }: { config: PublicTournamentConfig })
     } catch {
       setError('SUBMIT_RETRY');
     } finally {
+      requestTimeout.clear();
       setSubmitting(false);
     }
   };
@@ -1075,6 +1101,9 @@ export function RegistrationForm({ config }: { config: PublicTournamentConfig })
                     }`}
                   />
                   <InlineFieldError id={`player-${idx}-uid`} message={visibleError(`players.${idx}.uid`)} />
+                  {checkingFields.has(`players.${idx}.uid`) && (
+                    <p role="status" className="mt-1 text-[13px] text-slate-300">{t('Checking...')}</p>
+                  )}
                 </div>
               </div>
             ))}
@@ -1137,6 +1166,9 @@ export function RegistrationForm({ config }: { config: PublicTournamentConfig })
                   }`}
                 />
                 <InlineFieldError id="subUid" message={visibleError('subUid')} />
+                {checkingFields.has('subUid') && (
+                  <p role="status" className="mt-1 text-[13px] text-slate-300">{t('Checking...')}</p>
+                )}
               </div>
             </div>
           </div>

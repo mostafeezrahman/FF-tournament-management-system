@@ -674,6 +674,21 @@ function handlePublicCheckRegistrationAvailability_(payload, clientIp) {
         'This in-game name is already registered by another team.'
       );
     }
+  } else if (field === 'subUid' || /^players\.\d+\.uid$/.test(field)) {
+    if (!/^\d{8,12}$/.test(value)) {
+      return registrationFailure_(
+        field,
+        field === 'subUid' ? 'SUBSTITUTE_UID_FORMAT' : 'PLAYER_UID_FORMAT',
+        'Free Fire UID must use 8 to 12 digits.'
+      );
+    }
+    if (hasPlayerUid_(rows, value)) {
+      issue = registrationFailure_(
+        field,
+        field === 'subUid' ? 'SUBSTITUTE_UID_TAKEN' : 'PLAYER_UID_TAKEN',
+        'This Free Fire UID is already used by another active registration.'
+      );
+    }
   } else {
     return registrationFailure_('mode', 'MODE_INVALID', 'Choose a valid registration field.');
   }
@@ -710,6 +725,26 @@ function hasPlayerName_(rows, value) {
       if (normalizeRegistrationName_(players[j] && players[j].name) === normalized) return true;
     }
     if (normalizeRegistrationName_(rows[i][7]) === normalized) return true;
+  }
+  return false;
+}
+
+function hasPlayerUid_(rows, value) {
+  const normalized = String(value || '').trim();
+  if (!normalized) return false;
+  for (let i = 1; i < rows.length; i++) {
+    if (String(rows[i][9] || '').trim().toUpperCase() === 'REJECTED') continue;
+    let players = [];
+    try {
+      players = JSON.parse(String(rows[i][6] || '[]'));
+      if (!Array.isArray(players)) players = [];
+    } catch (error) {
+      Logger.log('Could not parse stored registration roster at row ' + (i + 1) + '.');
+    }
+    for (let j = 0; j < players.length; j++) {
+      if (String(players[j] && players[j].uid || '').trim() === normalized) return true;
+    }
+    if (String(rows[i][8] || '').trim() === normalized) return true;
   }
   return false;
 }
@@ -892,12 +927,26 @@ function handlePublicRegister_(payload, clientIp) {
           message: 'This in-game name is already registered by another team.',
         });
       }
+      if (hasPlayerUid_(regRows, cleanPlayers[i].uid)) {
+        conflicts.push({
+          field: 'players.' + i + '.uid',
+          code: 'PLAYER_UID_TAKEN',
+          message: 'This Free Fire UID is already used by another active registration.',
+        });
+      }
     }
     if (hasSubstitute && hasPlayerName_(regRows, subName)) {
       conflicts.push({
         field: 'subName',
         code: 'PLAYER_NAME_TAKEN',
         message: 'This in-game name is already registered by another team.',
+      });
+    }
+    if (hasSubstitute && hasPlayerUid_(regRows, subUid)) {
+      conflicts.push({
+        field: 'subUid',
+        code: 'SUBSTITUTE_UID_TAKEN',
+        message: 'This Free Fire UID is already used by another active registration.',
       });
     }
     if (hasActiveRegistration_(regRows, mode, leaderPhone)) {
