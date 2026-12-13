@@ -1,4 +1,5 @@
 import { cache } from 'react';
+import { unstable_cache } from 'next/cache';
 import { callAppsScript, isBackendConfigured, type AppsScriptResponse } from './appsScript';
 import type { PublicTournamentConfig } from './types';
 
@@ -31,8 +32,26 @@ export const FALLBACK_PUBLIC_CONFIG: PublicTournamentConfig = {
   newsTickerTextBn: '',
 };
 
+class PublicConfigFetchError extends Error {
+  constructor(readonly response: AppsScriptResponse<PublicTournamentConfig>) {
+    super(response.error || 'Unable to load public tournament configuration.');
+    this.name = 'PublicConfigFetchError';
+  }
+}
+
+const getCachedPublicConfig = unstable_cache(
+  async (): Promise<AppsScriptResponse<PublicTournamentConfig>> => {
+    const response = await callAppsScript<PublicTournamentConfig>('public.getConfig');
+    if (!response.ok || !response.data) throw new PublicConfigFetchError(response);
+    return response;
+  },
+  ['public-tournament-config'],
+  { revalidate: 60, tags: ['public-config'] },
+);
+
 /**
- * Cached per-request so the page and the root layout share one backend call.
+ * The Next.js Data Cache shares this public read across route requests. This
+ * avoids waiting for the Apps Script round trip on every page navigation.
  */
 export const getPublicConfigResponse = cache(
   async (): Promise<AppsScriptResponse<PublicTournamentConfig>> => {
@@ -45,8 +64,9 @@ export const getPublicConfigResponse = cache(
     }
 
     try {
-      return await callAppsScript<PublicTournamentConfig>('public.getConfig');
+      return await getCachedPublicConfig();
     } catch (error) {
+      if (error instanceof PublicConfigFetchError) return error.response;
       console.error('[public-config] unable to load tournament configuration', error);
       return {
         ok: false,

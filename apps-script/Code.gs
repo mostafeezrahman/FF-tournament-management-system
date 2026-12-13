@@ -18,6 +18,21 @@ const SHEET_NAMES = {
   LB_DAYS: 'LB_Days',
 };
 
+const RULEBOOK_SHEETS = {
+  SETTINGS: 'Rulebook_Settings',
+  SECTIONS: 'Rulebook_Sections',
+  BLOCKS: 'Rulebook_Blocks',
+  META: 'Rulebook_Meta',
+  HISTORY: 'Rulebook_History',
+};
+const RULEBOOK_HEADERS = {
+  Rulebook_Settings: ['copy', 'key', 'valueJson', 'updatedAt', 'updatedBy'],
+  Rulebook_Sections: ['copy', 'id', 'order', 'visible', 'titleEn', 'titleBn', 'updatedAt', 'updatedBy'],
+  Rulebook_Blocks: ['copy', 'id', 'sectionId', 'order', 'type', 'dataJson', 'updatedAt', 'updatedBy'],
+  Rulebook_Meta: ['version', 'lastPublishedAt', 'publishedBy'],
+  Rulebook_History: ['version', 'publishedAt', 'publishedBy', 'snapshotJson'],
+};
+
 const LEADERBOARD_MODES = ['SOLO', 'DUO', 'SQUAD'];
 const LEADERBOARD_MAPS = ['Bermuda', 'Purgatory', 'Kalahari', 'NeXTerra', 'Solara'];
 const LEADERBOARD_PLAYER_COUNT = { SOLO: 1, DUO: 2, SQUAD: 4 };
@@ -426,6 +441,8 @@ function doPost(e) {
         return jsonResponse_(handlePublicGetRoom_(payload, clientIp));
       case 'public.getLeaderboard':
         return jsonResponse_(handlePublicGetLeaderboard_());
+      case 'public.getRulebook':
+        return jsonResponse_(handlePublicGetRulebook_());
       case 'manager.login':
         return jsonResponse_(handleManagerLogin_(payload, clientIp));
       case 'manager.logout':
@@ -458,6 +475,32 @@ function doPost(e) {
         return jsonResponse_(handleManagerAddLeaderboardEntry_(body.sessionToken, payload));
       case 'manager.removeLeaderboardEntry':
         return jsonResponse_(handleManagerRemoveLeaderboardEntry_(body.sessionToken, payload));
+      case 'manager.getRulebook':
+        return jsonResponse_(handleManagerGetRulebook_(body.sessionToken));
+      case 'manager.saveRulebookSettings':
+        return jsonResponse_(handleManagerRulebookAction_(body.sessionToken, 'saveSettings', payload));
+      case 'manager.saveRulebookSection':
+        return jsonResponse_(handleManagerRulebookAction_(body.sessionToken, 'saveSection', payload));
+      case 'manager.addRulebookSection':
+        return jsonResponse_(handleManagerRulebookAction_(body.sessionToken, 'addSection', payload));
+      case 'manager.deleteRulebookSection':
+        return jsonResponse_(handleManagerRulebookAction_(body.sessionToken, 'deleteSection', payload));
+      case 'manager.reorderRulebookSection':
+        return jsonResponse_(handleManagerRulebookAction_(body.sessionToken, 'reorderSection', payload));
+      case 'manager.saveRulebookBlock':
+        return jsonResponse_(handleManagerRulebookAction_(body.sessionToken, 'saveBlock', payload));
+      case 'manager.addRulebookBlock':
+        return jsonResponse_(handleManagerRulebookAction_(body.sessionToken, 'addBlock', payload));
+      case 'manager.deleteRulebookBlock':
+        return jsonResponse_(handleManagerRulebookAction_(body.sessionToken, 'deleteBlock', payload));
+      case 'manager.reorderRulebookBlock':
+        return jsonResponse_(handleManagerRulebookAction_(body.sessionToken, 'reorderBlock', payload));
+      case 'manager.saveRulebookDraft':
+        return jsonResponse_(handleManagerRulebookAction_(body.sessionToken, 'saveDraft', payload));
+      case 'manager.publishRulebook':
+        return jsonResponse_(handleManagerRulebookAction_(body.sessionToken, 'publish', payload));
+      case 'manager.restoreRulebookVersion':
+        return jsonResponse_(handleManagerRulebookAction_(body.sessionToken, 'restoreVersion', payload));
       default:
         return jsonResponse_({ ok: false, error: 'Unknown action.' });
     }
@@ -2984,4 +3027,802 @@ function safeJsonParse_(str, fallback) {
 
 function jsonResponse_(obj) {
   return ContentService.createTextOutput(JSON.stringify(obj)).setMimeType(ContentService.MimeType.JSON);
+}
+
+function setupRulebookSheets() {
+  ensureRulebookSheets_();
+  initializeRulebookDefaults_();
+  Logger.log('Rulebook sheets and supplied bilingual defaults are ready. The initial published copy is version 1.');
+}
+
+function initializeRulebookDefaults_() {
+  const ss = SpreadsheetApp.getActiveSpreadsheet();
+  const sheetsReady = Object.keys(RULEBOOK_HEADERS).every(function (name) {
+    return Boolean(ss.getSheetByName(name));
+  });
+  if (sheetsReady) {
+    const meta = readRulebookMeta_();
+    if (meta.version > 0 || readRulebookCopy_('PUBLISHED').sections.length) return;
+  }
+
+  const lock = LockService.getScriptLock();
+  lock.waitLock(10000);
+  try {
+    ensureRulebookSheets_();
+    const draft = readRulebookCopy_('DRAFT');
+    const published = readRulebookCopy_('PUBLISHED');
+    const meta = readRulebookMeta_();
+    if (published.sections.length || meta.version > 0) return;
+    if (draft.sections.length) {
+      publishInitialRulebookDefaults();
+    } else {
+      importRulebookSeed();
+    }
+  } finally {
+    lock.releaseLock();
+  }
+}
+
+function ensureRulebookSheets_() {
+  const ss = SpreadsheetApp.getActiveSpreadsheet();
+  Object.keys(RULEBOOK_HEADERS).forEach(function (name) {
+    let sheet = ss.getSheetByName(name);
+    if (!sheet) sheet = ss.insertSheet(name);
+    const headers = RULEBOOK_HEADERS[name];
+    const current = sheet.getRange(1, 1, 1, headers.length).getValues()[0];
+    if (current.every(function (value) { return String(value || '') === ''; })) {
+      sheet.getRange(1, 1, 1, headers.length).setValues([headers]);
+      sheet.getRange(1, 1, 1, headers.length)
+        .setFontWeight('bold')
+        .setBackground('#0b1021')
+        .setFontColor('#ff6b7a');
+      sheet.setFrozenRows(1);
+    } else if (headers.some(function (value, index) { return current[index] !== value; })) {
+      throw userError_('Rulebook sheet headers do not match the expected schema in ' + name + '.');
+    }
+  });
+
+  const settingsSheet = ss.getSheetByName(RULEBOOK_SHEETS.SETTINGS);
+  if (settingsSheet.getLastRow() < 2) {
+    const now = new Date().toISOString();
+    const defaults = defaultRulebookSettings_();
+    const rows = [];
+    ['DRAFT', 'PUBLISHED'].forEach(function (copy) {
+      Object.keys(defaults).forEach(function (key) {
+        rows.push([copy, key, JSON.stringify(defaults[key]), now, 'SYSTEM_INIT']);
+      });
+    });
+    settingsSheet.getRange(2, 1, rows.length, RULEBOOK_HEADERS.Rulebook_Settings.length).setValues(rows);
+  }
+
+  const metaSheet = ss.getSheetByName(RULEBOOK_SHEETS.META);
+  if (metaSheet.getLastRow() < 2) metaSheet.getRange(2, 1, 1, 3).setValues([[0, '', '']]);
+}
+
+function defaultRulebookSettings_() {
+  return {
+    heroTagline: { en: 'Official tournament rules', bn: 'অফিশিয়াল টুর্নামেন্টের নিয়মাবলি' },
+    heroTitle: { en: 'Baliadangi BOOYAH Cup R1 — Official Rulebook', bn: 'বালিয়াডাঙ্গী বুয়াহ কাপ R1 — অফিসিয়াল রুলবুক' },
+    contentsLabel: { en: 'Contents', bn: 'সূচিপত্র' },
+    downloadPdfLabel: { en: 'Download PDF', bn: 'PDF ডাউনলোড' },
+    footerNote: { en: '', bn: '' },
+    pdfPrintHint: {
+      en: 'Downloads directly in your selected language.',
+      bn: 'আপনার নির্বাচিত ভাষায় সরাসরি ডাউনলোড হবে।',
+    },
+  };
+}
+
+function rulebookText_(value, maxLength, fieldName) {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) {
+    throw userError_(fieldName + ' must include English and Bengali text.');
+  }
+  const en = String(value.en == null ? '' : value.en);
+  const bn = String(value.bn == null ? '' : value.bn);
+  if (en.length > maxLength || bn.length > maxLength) {
+    throw userError_(fieldName + ' exceeds the ' + maxLength + ' character limit per language.');
+  }
+  return { en: en, bn: bn };
+}
+
+function validateRulebookTable_(table) {
+  if (!table || !Array.isArray(table.headers) || table.headers.length < 1 || table.headers.length > 12) {
+    throw userError_('Rulebook tables must contain between 1 and 12 columns.');
+  }
+  if (!Array.isArray(table.rows) || table.rows.length > 60) {
+    throw userError_('Rulebook tables may contain up to 60 rows.');
+  }
+  const alignments = Array.isArray(table.alignments) ? table.alignments : [];
+  const validAlignments = ['left', 'center', 'right'];
+  const headers = table.headers.map(function (header, index) {
+    return rulebookText_(header, 300, 'Table header ' + (index + 1));
+  });
+  const rows = table.rows.map(function (row, rowIndex) {
+    if (!row || !Array.isArray(row.cells) || row.cells.length !== headers.length) {
+      throw userError_('Every table row must have exactly ' + headers.length + ' cells.');
+    }
+    return {
+      cells: row.cells.map(function (cell, columnIndex) {
+        const severity = cell && cell.severity ? String(cell.severity) : '';
+        if (severity && ['yellow', 'orange', 'red'].indexOf(severity) === -1) {
+          throw userError_('Table severity must be yellow, orange, or red.');
+        }
+        return {
+          text: rulebookText_(cell && cell.text, 2000, 'Table cell ' + (rowIndex + 1) + ':' + (columnIndex + 1)),
+          ...(severity ? { severity: severity } : {}),
+        };
+      }),
+    };
+  });
+  return {
+    headers: headers,
+    alignments: headers.map(function (_header, index) {
+      return validAlignments.indexOf(alignments[index]) >= 0 ? alignments[index] : 'left';
+    }),
+    rows: rows,
+  };
+}
+
+function validateRulebookDraft_(input) {
+  if (!input || typeof input !== 'object' || Array.isArray(input)) throw userError_('Rulebook draft must be an object.');
+  const settingsInput = input.settings || {};
+  const defaults = defaultRulebookSettings_();
+  const settings = {};
+  Object.keys(defaults).forEach(function (key) {
+    settings[key] = rulebookText_(settingsInput[key], 2000, 'Page setting ' + key);
+  });
+  if (!Array.isArray(input.sections) || input.sections.length > 60) {
+    throw userError_('Rulebook supports up to 60 sections.');
+  }
+  const ids = {};
+  const allBlockIds = {};
+  let totalBlocks = 0;
+  const allowedTypes = ['paragraph', 'list', 'callout', 'formula', 'table', 'linkedScoring'];
+  const sections = input.sections.map(function (section, sectionIndex) {
+    if (!section || typeof section !== 'object') throw userError_('Each rulebook section must be an object.');
+    const id = String(section.id || '').trim();
+    if (!/^[a-zA-Z0-9_-]{1,64}$/.test(id) || ids[id]) throw userError_('Every section needs a unique, valid ID.');
+    ids[id] = true;
+    if (!Array.isArray(section.blocks)) throw userError_('Section blocks must be a list.');
+    totalBlocks += section.blocks.length;
+    if (totalBlocks > 1000) throw userError_('Rulebook supports up to 1000 blocks.');
+    const blocks = section.blocks.map(function (block, blockIndex) {
+      if (!block || typeof block !== 'object' || allowedTypes.indexOf(block.type) === -1) {
+        throw userError_('A Rulebook block has an unsupported type.');
+      }
+      const blockId = String(block.id || '').trim();
+      if (!/^[a-zA-Z0-9_-]{1,64}$/.test(blockId) || allBlockIds[blockId]) {
+        throw userError_('Every block needs a unique, valid ID.');
+      }
+      allBlockIds[blockId] = true;
+      const data = block.data || {};
+      let cleanData;
+      if (block.type === 'paragraph' || block.type === 'formula') {
+        cleanData = { text: rulebookText_(data.text, 12000, 'Block text') };
+      } else if (block.type === 'list') {
+        if (!Array.isArray(data.items) || data.items.length > 100) throw userError_('Lists may contain up to 100 items.');
+        cleanData = {
+          style: data.style === 'numbered' ? 'numbered' : 'bullet',
+          items: data.items.map(function (item, index) { return rulebookText_(item, 4000, 'List item ' + (index + 1)); }),
+        };
+      } else if (block.type === 'callout') {
+        const variant = ['important', 'info', 'warning'].indexOf(data.variant) >= 0 ? data.variant : '';
+        if (!variant) throw userError_('Callout variant must be important, info, or warning.');
+        cleanData = {
+          variant: variant,
+          ...(data.title ? { title: rulebookText_(data.title, 300, 'Callout title') } : {}),
+          text: rulebookText_(data.text, 12000, 'Callout text'),
+        };
+      } else {
+        cleanData = {
+          linked: block.type === 'linkedScoring' && data.linked === true,
+          table: validateRulebookTable_(data.table),
+        };
+      }
+      if (JSON.stringify(cleanData).length > 450000) throw userError_('A Rulebook block exceeds the maximum size.');
+      return {
+        id: blockId,
+        sectionId: id,
+        order: Number.isFinite(Number(block.order)) ? Math.max(0, Math.floor(Number(block.order))) : blockIndex,
+        type: block.type,
+        data: cleanData,
+      };
+    }).sort(function (a, b) { return a.order - b.order; });
+    return {
+      id: id,
+      order: Number.isFinite(Number(section.order)) ? Math.max(0, Math.floor(Number(section.order))) : sectionIndex,
+      visible: section.visible !== false,
+      title: rulebookText_(section.title, 240, 'Section title'),
+      blocks: blocks,
+    };
+  }).sort(function (a, b) { return a.order - b.order; });
+
+  const result = { settings: settings, sections: sections };
+  if (JSON.stringify(result).length > 700000) throw userError_('The entire Rulebook draft exceeds the maximum size.');
+  return result;
+}
+
+function splitRulebookJson_(value) {
+  const chunks = [];
+  for (let index = 0; index < value.length; index += 45000) chunks.push(value.substring(index, index + 45000));
+  return chunks.length ? chunks : [''];
+}
+
+function replaceRulebookRows_(sheet, rows, width) {
+  const lastRow = sheet.getLastRow();
+  if (lastRow > 1) sheet.getRange(2, 1, lastRow - 1, width).clearContent();
+  if (rows.length) sheet.getRange(2, 1, rows.length, width).setValues(rows);
+}
+
+function preserveOtherRulebookCopy_(sheet, copy) {
+  const rows = sheet.getDataRange().getValues();
+  return rows.slice(1).filter(function (row) { return String(row[0]) !== copy; });
+}
+
+function readRulebookCopy_(copy) {
+  const ss = SpreadsheetApp.getActiveSpreadsheet();
+  const settingRows = ss.getSheetByName(RULEBOOK_SHEETS.SETTINGS).getDataRange().getValues();
+  const settings = defaultRulebookSettings_();
+  for (let i = 1; i < settingRows.length; i++) {
+    if (String(settingRows[i][0]) === copy && Object.prototype.hasOwnProperty.call(settings, String(settingRows[i][1]))) {
+      settings[String(settingRows[i][1])] = JSON.parse(String(settingRows[i][2] || '{}'));
+    }
+  }
+
+  const sectionRows = ss.getSheetByName(RULEBOOK_SHEETS.SECTIONS).getDataRange().getValues();
+  const sections = [];
+  const sectionMap = {};
+  for (let i = 1; i < sectionRows.length; i++) {
+    if (String(sectionRows[i][0]) !== copy) continue;
+    const section = {
+      id: String(sectionRows[i][1]),
+      order: Number(sectionRows[i][2]) || 0,
+      visible: String(sectionRows[i][3]).toLowerCase() !== 'false',
+      title: { en: String(sectionRows[i][4] || ''), bn: String(sectionRows[i][5] || '') },
+      blocks: [],
+    };
+    sectionMap[section.id] = section;
+    sections.push(section);
+  }
+
+  const blockRows = ss.getSheetByName(RULEBOOK_SHEETS.BLOCKS).getDataRange().getValues();
+  const blockParts = {};
+  for (let i = 1; i < blockRows.length; i++) {
+    if (String(blockRows[i][0]) !== copy) continue;
+    const id = String(blockRows[i][1]);
+    if (!blockParts[id]) blockParts[id] = { sectionId: String(blockRows[i][2]), order: Number(blockRows[i][3]) || 0, type: String(blockRows[i][4]), json: '' };
+    blockParts[id].json += String(blockRows[i][5] || '');
+  }
+  Object.keys(blockParts).forEach(function (id) {
+    const part = blockParts[id];
+    const section = sectionMap[part.sectionId];
+    if (!section) throw userError_('Rulebook block ' + id + ' refers to a missing section.');
+    section.blocks.push({
+      id: id,
+      sectionId: part.sectionId,
+      order: part.order,
+      type: part.type,
+      data: JSON.parse(part.json || '{}'),
+    });
+  });
+  return validateRulebookDraft_({ settings: settings, sections: sections });
+}
+
+function writeRulebookCopy_(copy, draft, actor) {
+  const safeDraft = validateRulebookDraft_(draft);
+  const ss = SpreadsheetApp.getActiveSpreadsheet();
+  const now = new Date().toISOString();
+  const settingsRows = Object.keys(safeDraft.settings).map(function (key) {
+    return [copy, key, JSON.stringify(safeDraft.settings[key]), now, actor];
+  });
+  const sectionRows = [];
+  const blockRows = [];
+  safeDraft.sections.forEach(function (section) {
+    sectionRows.push([copy, section.id, section.order, section.visible, section.title.en, section.title.bn, now, actor]);
+    section.blocks.forEach(function (block) {
+      splitRulebookJson_(JSON.stringify(block.data)).forEach(function (chunk) {
+        blockRows.push([copy, block.id, section.id, block.order, block.type, chunk, now, actor]);
+      });
+    });
+  });
+  const settingsSheet = ss.getSheetByName(RULEBOOK_SHEETS.SETTINGS);
+  const sectionsSheet = ss.getSheetByName(RULEBOOK_SHEETS.SECTIONS);
+  const blocksSheet = ss.getSheetByName(RULEBOOK_SHEETS.BLOCKS);
+  replaceRulebookRows_(settingsSheet, preserveOtherRulebookCopy_(settingsSheet, copy).concat(settingsRows), RULEBOOK_HEADERS.Rulebook_Settings.length);
+  replaceRulebookRows_(sectionsSheet, preserveOtherRulebookCopy_(sectionsSheet, copy).concat(sectionRows), RULEBOOK_HEADERS.Rulebook_Sections.length);
+  replaceRulebookRows_(blocksSheet, preserveOtherRulebookCopy_(blocksSheet, copy).concat(blockRows), RULEBOOK_HEADERS.Rulebook_Blocks.length);
+  return safeDraft;
+}
+
+function readRulebookMeta_() {
+  const sheet = SpreadsheetApp.getActiveSpreadsheet().getSheetByName(RULEBOOK_SHEETS.META);
+  const row = sheet.getLastRow() > 1 ? sheet.getRange(2, 1, 1, 3).getValues()[0] : [0, '', ''];
+  return { version: Number(row[0]) || 0, lastPublishedAt: String(row[1] || ''), publishedBy: String(row[2] || '') };
+}
+
+function writeRulebookMeta_(meta) {
+  const sheet = SpreadsheetApp.getActiveSpreadsheet().getSheetByName(RULEBOOK_SHEETS.META);
+  sheet.getRange(2, 1, 1, 3).setValues([[meta.version, meta.lastPublishedAt, meta.publishedBy]]);
+}
+
+function readRulebookHistory_() {
+  const sheet = SpreadsheetApp.getActiveSpreadsheet().getSheetByName(RULEBOOK_SHEETS.HISTORY);
+  const rows = sheet.getDataRange().getValues();
+  const entries = {};
+  for (let i = 1; i < rows.length; i++) {
+    const version = Number(rows[i][0]);
+    if (!version) continue;
+    const key = String(version);
+    if (!entries[key]) entries[key] = { version: version, publishedAt: String(rows[i][1]), publishedBy: String(rows[i][2]), json: '' };
+    entries[key].json += String(rows[i][3] || '');
+  }
+  return Object.keys(entries).map(function (key) {
+    const entry = entries[key];
+    return {
+      version: entry.version,
+      publishedAt: entry.publishedAt,
+      publishedBy: entry.publishedBy,
+      snapshot: validateRulebookDraft_(JSON.parse(entry.json)),
+    };
+  }).sort(function (a, b) { return b.version - a.version; });
+}
+
+function appendRulebookHistory_(version, publishedAt, publishedBy, draft) {
+  const sheet = SpreadsheetApp.getActiveSpreadsheet().getSheetByName(RULEBOOK_SHEETS.HISTORY);
+  const json = JSON.stringify(draft);
+  if (json.length > 700000) throw userError_('The published snapshot exceeds the maximum size.');
+  const rows = splitRulebookJson_(json).map(function (chunk) {
+    return [version, publishedAt, publishedBy, chunk];
+  });
+  sheet.getRange(sheet.getLastRow() + 1, 1, rows.length, RULEBOOK_HEADERS.Rulebook_History.length).setValues(rows);
+}
+
+function publishInitialRulebookDefaults() {
+  ensureRulebookSheets_();
+  const meta = readRulebookMeta_();
+  const published = readRulebookCopy_('PUBLISHED');
+  if (meta.version > 0 || published.sections.length) {
+    throw userError_('The Rulebook already has published content. This initializer only runs before the first publication.');
+  }
+
+  const draft = validateRulebookDraft_(readRulebookCopy_('DRAFT'));
+  if (!draft.sections.length || !draft.sections.some(function (section) { return section.visible; })) {
+    throw userError_('Import or create at least one visible Rulebook section before publishing the initial defaults.');
+  }
+
+  const publishedAt = new Date().toISOString();
+  const initialPublishedCopy = writeRulebookCopy_('PUBLISHED', draft, 'SEED_IMPORT');
+  appendRulebookHistory_(1, publishedAt, 'SEED_IMPORT', initialPublishedCopy);
+  writeRulebookMeta_({ version: 1, lastPublishedAt: publishedAt, publishedBy: 'SEED_IMPORT' });
+  Logger.log('Published the initial Rulebook defaults as version 1.');
+}
+
+function readRulebookScoring_() {
+  const scoring = {};
+  LEADERBOARD_MODES.forEach(function (mode) {
+    const fallback = buildDefaultLeaderboardScoring_(mode);
+    scoring[mode] = {
+      placementPoints: fallback.placementPoints,
+      killPoint: fallback.killPoint,
+      booyahBonus: fallback.booyahBonus,
+      penalty: fallback.penalty,
+    };
+  });
+  const sheet = SpreadsheetApp.getActiveSpreadsheet().getSheetByName(SHEET_NAMES.LB_SCORING);
+  if (!sheet) return scoring;
+  const rows = sheet.getDataRange().getValues();
+  for (let i = 1; i < rows.length; i++) {
+    const mode = normalizeLeaderboardMode_(rows[i][0]);
+    if (!mode) continue;
+    const parsed = leaderboardScoringFromRow_(rows[i]);
+    scoring[mode] = {
+      placementPoints: parsed.placementPoints,
+      killPoint: parsed.killPoint,
+      booyahBonus: parsed.booyahBonus,
+      penalty: parsed.penalty,
+    };
+  }
+  return scoring;
+}
+
+function rulebookPayload_(draft, history) {
+  const meta = readRulebookMeta_();
+  return {
+    draft: draft,
+    history: (history || []).map(function (entry) {
+      return { version: entry.version, publishedAt: entry.publishedAt, publishedBy: entry.publishedBy };
+    }),
+    version: meta.version,
+    lastPublishedAt: meta.lastPublishedAt,
+    scoring: readRulebookScoring_(),
+  };
+}
+
+function handlePublicGetRulebook_() {
+  initializeRulebookDefaults_();
+  const document = readRulebookCopy_('PUBLISHED');
+  const meta = readRulebookMeta_();
+  return {
+    ok: true,
+    data: {
+      document: document,
+      version: meta.version,
+      lastPublishedAt: meta.lastPublishedAt,
+      scoring: readRulebookScoring_(),
+    },
+  };
+}
+
+function handleManagerGetRulebook_(sessionToken) {
+  const session = requireManagerSession_(sessionToken);
+  initializeRulebookDefaults_();
+  const draft = readRulebookCopy_('DRAFT');
+  return { ok: true, data: rulebookPayload_(draft, readRulebookHistory_()), manager: { email: session.email, role: session.role } };
+}
+
+function emptyRulebookBlock_(sectionId, type) {
+  const text = { en: '', bn: '' };
+  const table = { headers: [{ en: 'Column', bn: 'কলাম' }], alignments: ['left'], rows: [{ cells: [{ text: text }] }] };
+  let data;
+  if (type === 'list') data = { style: 'bullet', items: [{ en: '', bn: '' }] };
+  else if (type === 'callout') data = { variant: 'info', text: text };
+  else if (type === 'table' || type === 'linkedScoring') data = { linked: type === 'linkedScoring', table: table };
+  else data = { text: text };
+  return { id: Utilities.getUuid().replace(/-/g, ''), sectionId: sectionId, order: 0, type: type, data: data };
+}
+
+function reorderRulebookItems_(items, id, order) {
+  const currentIndex = items.findIndex(function (item) { return item.id === id; });
+  const targetIndex = Number(order);
+  if (currentIndex < 0 || !Number.isInteger(targetIndex) || targetIndex < 0 || targetIndex >= items.length) {
+    throw userError_('The selected Rulebook item could not be reordered.');
+  }
+  const moved = items.splice(currentIndex, 1)[0];
+  items.splice(targetIndex, 0, moved);
+  items.forEach(function (item, index) { item.order = index; });
+}
+
+function handleManagerRulebookAction_(sessionToken, operation, payload) {
+  const session = requireManagerSession_(sessionToken);
+  const lock = LockService.getScriptLock();
+  lock.waitLock(15000);
+  try {
+    ensureRulebookSheets_();
+    let draft = readRulebookCopy_('DRAFT');
+    if (operation === 'saveSettings') {
+      draft.settings = payload.settings;
+    } else if (operation === 'saveSection') {
+      const next = payload.section;
+      if (!next || !next.id) throw userError_('A section is required.');
+      const existing = draft.sections.find(function (item) { return item.id === next.id; });
+      if (existing) {
+        existing.title = next.title;
+        existing.visible = next.visible !== false;
+        existing.order = next.order;
+      } else {
+        draft.sections.push({ id: next.id, order: next.order, visible: next.visible !== false, title: next.title, blocks: [] });
+      }
+    } else if (operation === 'addSection') {
+      draft.sections.push({
+        id: Utilities.getUuid().replace(/-/g, ''),
+        order: draft.sections.length,
+        visible: true,
+        title: { en: 'New section', bn: 'নতুন বিভাগ' },
+        blocks: [],
+      });
+    } else if (operation === 'deleteSection') {
+      const before = draft.sections.length;
+      draft.sections = draft.sections.filter(function (section) { return section.id !== String(payload.id || ''); });
+      if (draft.sections.length === before) throw userError_('The selected Rulebook section was not found.');
+    } else if (operation === 'reorderSection') {
+      reorderRulebookItems_(draft.sections, String(payload.id || ''), payload.order);
+    } else if (operation === 'saveBlock') {
+      const nextBlock = payload.block;
+      if (!nextBlock) throw userError_('A Rulebook block is required.');
+      const section = draft.sections.find(function (item) { return item.id === nextBlock.sectionId; });
+      if (!section) throw userError_('The selected Rulebook section does not exist.');
+      const index = section.blocks.findIndex(function (item) { return item.id === nextBlock.id; });
+      if (index >= 0) section.blocks[index] = nextBlock;
+      else section.blocks.push(nextBlock);
+    } else if (operation === 'addBlock') {
+      const section = draft.sections.find(function (item) { return item.id === String(payload.sectionId || ''); });
+      if (!section) throw userError_('Select a section before adding a block.');
+      const block = payload.block || emptyRulebookBlock_(section.id, String(payload.type || 'paragraph'));
+      block.sectionId = section.id;
+      block.order = section.blocks.length;
+      section.blocks.push(block);
+    } else if (operation === 'deleteBlock') {
+      const section = draft.sections.find(function (item) { return item.id === String(payload.sectionId || ''); });
+      if (!section) throw userError_('The selected Rulebook section does not exist.');
+      const before = section.blocks.length;
+      section.blocks = section.blocks.filter(function (block) { return block.id !== String(payload.id || ''); });
+      if (section.blocks.length === before) throw userError_('The selected Rulebook block was not found.');
+    } else if (operation === 'reorderBlock') {
+      const section = draft.sections.find(function (item) { return item.id === String(payload.sectionId || ''); });
+      if (!section) throw userError_('The selected Rulebook section does not exist.');
+      reorderRulebookItems_(section.blocks, String(payload.id || ''), payload.order);
+    } else if (operation === 'saveDraft') {
+      draft = payload.draft;
+    } else if (operation === 'restoreVersion') {
+      const version = Number(payload.version);
+      const historyEntry = readRulebookHistory_().find(function (entry) { return entry.version === version; });
+      if (!historyEntry) throw userError_('That Rulebook version was not found.');
+      draft = historyEntry.snapshot;
+    } else if (operation === 'publish' && payload.draft) {
+      draft = payload.draft;
+    } else if (operation !== 'publish') {
+      throw userError_('Unsupported Rulebook operation.');
+    }
+
+    draft = validateRulebookDraft_(draft);
+    writeRulebookCopy_('DRAFT', draft, session.email);
+    if (operation === 'publish') {
+      if (!draft.sections.some(function (section) { return section.visible; })) {
+        throw userError_('Publish at least one visible section.');
+      }
+      writeRulebookCopy_('PUBLISHED', draft, session.email);
+      const publishedAt = new Date().toISOString();
+      const meta = readRulebookMeta_();
+      meta.version += 1;
+      meta.lastPublishedAt = publishedAt;
+      meta.publishedBy = session.email;
+      appendRulebookHistory_(meta.version, publishedAt, session.email, draft);
+      writeRulebookMeta_(meta);
+    }
+    return { ok: true, data: rulebookPayload_(draft, readRulebookHistory_()) };
+  } finally {
+    lock.releaseLock();
+  }
+}
+
+function seedText_(en, bn) {
+  return { en: en, bn: bn };
+}
+
+function seedCell_(en, bn, severity) {
+  return { text: seedText_(en, bn), ...(severity ? { severity: severity } : {}) };
+}
+
+function seedBlock_(id, sectionId, order, type, data) {
+  return { id: id, sectionId: sectionId, order: order, type: type, data: data };
+}
+
+function seedSection_(id, order, titleEn, titleBn, blocks) {
+  return {
+    id: id,
+    order: order,
+    visible: true,
+    title: seedText_(titleEn, titleBn),
+    blocks: blocks,
+  };
+}
+
+function importRulebookSeed() {
+  ensureRulebookSheets_();
+  if (readRulebookCopy_('DRAFT').sections.length) {
+    throw userError_('The Rulebook draft already contains sections. Seed import only runs on an empty draft.');
+  }
+  const publishedCopy = readRulebookCopy_('PUBLISHED');
+  const publishedMeta = readRulebookMeta_();
+  if (publishedCopy.sections.length || publishedMeta.version > 0) {
+    throw userError_('A Rulebook has already been published. Seed import only runs before the first publication.');
+  }
+  const draft = {
+    settings: {
+      heroTagline: seedText_(
+        'Baliadangi BOOYAH Community (BBC) · Free Fire Custom Room Tournament',
+        'বালিয়াডাঙ্গী বুয়াহ কমিউনিটি (BBC) · ফ্রি ফায়ার কাস্টম রুম টুর্নামেন্ট'
+      ),
+      heroTitle: seedText_(
+        'Baliadangi BOOYAH Cup R1 — Official Rulebook',
+        'বালিয়াডাঙ্গী বুয়াহ কাপ R1 — অফিসিয়াল রুলবুক'
+      ),
+      contentsLabel: seedText_('Contents', 'সূচিপত্র'),
+      downloadPdfLabel: seedText_('Download PDF', 'PDF ডাউনলোড'),
+      footerNote: seedText_(
+        'Both language versions carry the same rules. If they differ, the organizers’ decision is final.',
+        'ইংরেজি ও বাংলা—দুই অংশেই একই নিয়ম রয়েছে। কোনো অমিল হলে আয়োজকদের সিদ্ধান্তই চূড়ান্ত।'
+      ),
+      pdfPrintHint: seedText_(
+        'Downloads directly in your selected language.',
+        'আপনার নির্বাচিত ভাষায় সরাসরি ডাউনলোড হবে।'
+      ),
+    },
+    sections: [
+      seedSection_('about', 0, 'About the Tournament', 'টুর্নামেন্ট সম্পর্কে', [
+        seedBlock_('about-overview', 'about', 0, 'paragraph', {
+          text: seedText_(
+            'The Baliadangi BOOYAH Cup R1 is an online Free Fire tournament played in custom rooms and run by Baliadangi BOOYAH Community. By registering, every team and player agrees to follow this rulebook.',
+            'বালিয়াডাঙ্গী বুয়াহ কাপ R1 একটি অনলাইন ফ্রি ফায়ার টুর্নামেন্ট। এটি কাস্টম রুমে খেলা হয় এবং বালিয়াডাঙ্গী বুয়াহ কমিউনিটি আয়োজন করে। রেজিস্ট্রেশন করার মানে হলো প্রতিটি টিম ও প্লেয়ার এই রুলবুকের নিয়ম মানতে রাজি।'
+          ),
+        }),
+        seedBlock_('about-authority', 'about', 1, 'callout', {
+          variant: 'important',
+          text: seedText_(
+            'This rulebook has two parts: Part 1 is English, Part 2 is বাংলা (Bangla). Both parts carry the same rules. If the two ever differ, the organizers’ decision is final.',
+            'এই রুলবুকের ইংরেজি ও বাংলা অংশে একই নিয়ম আছে। দুই অংশে কোনো অমিল থাকলে আয়োজকদের সিদ্ধান্তই চূড়ান্ত।'
+          ),
+        }),
+      ]),
+      seedSection_('modes-slots', 1, 'Game Modes and Slots', 'গেম মোড ও স্লট', [
+        seedBlock_('modes-table', 'modes-slots', 0, 'table', {
+          table: {
+            headers: [seedText_('Mode', 'মোড'), seedText_('Players per entry', 'প্রতি এন্ট্রিতে প্লেয়ার'), seedText_('Maximum entries', 'সর্বোচ্চ এন্ট্রি')],
+            alignments: ['left', 'center', 'center'],
+            rows: [
+              { cells: [seedCell_('Solo', 'সোলো'), seedCell_('1', '১'), seedCell_('52', '৫২')] },
+              { cells: [seedCell_('Duo', 'ডুও'), seedCell_('2', '২'), seedCell_('24', '২৪')] },
+              { cells: [seedCell_('Squad', 'স্কোয়াড'), seedCell_('4', '৪'), seedCell_('12', '১২')] },
+            ],
+          },
+        }),
+        seedBlock_('modes-rules', 'modes-slots', 1, 'list', {
+          style: 'bullet',
+          items: [
+            seedText_('Each mode has its own matches, scoring and leaderboard. Points never carry over from one mode to another.', 'প্রতিটি মোডের ম্যাচ, স্কোর ও লিডারবোর্ড আলাদা। এক মোডের পয়েন্ট অন্য মোডে যোগ হয় না।'),
+            seedText_('The tournament may run over several days, with several matches each day. Every day has its own point table, and there is also an overall table.', 'টুর্নামেন্ট কয়েক দিন ধরে চলতে পারে, আর প্রতিদিন একাধিক ম্যাচ হতে পারে। প্রতিটি দিনের আলাদা পয়েন্ট টেবিল থাকে, আর একটি ওভারঅল টেবিলও থাকে।'),
+            seedText_('Slots are filled in the order of verified payment. When a mode is full, registration for it closes.', 'পেমেন্ট যাচাই হওয়ার ক্রম অনুযায়ী স্লট ভরে। কোনো মোডের স্লট পূর্ণ হয়ে গেলে সেই মোডের রেজিস্ট্রেশন বন্ধ হয়ে যায়।'),
+          ],
+        }),
+      ]),
+      seedSection_('registration-payment', 2, 'Registration and Payment', 'রেজিস্ট্রেশন ও পেমেন্ট', [
+        seedBlock_('registration-steps', 'registration-payment', 0, 'list', {
+          style: 'numbered',
+          items: [
+            seedText_('Register on the official website only.', 'শুধু অফিসিয়াল ওয়েবসাইট থেকে রেজিস্ট্রেশন করুন।'),
+            seedText_('Pay the entry fee shown on the registration page (currently 200 BDT plus a 20 BDT service fee) by bKash or Nagad, and submit the correct transaction details.', 'রেজিস্ট্রেশন পেজে দেখানো এন্ট্রি ফি (এখন ২০০ টাকা এবং ২০ টাকা সার্ভিস ফি) বিকাশ বা নগদে পাঠান এবং সঠিক ট্রানজ্যাকশনের তথ্য দিন।'),
+            seedText_('A slot is confirmed only after the organizers verify the payment. Fake or wrong payment details lead to disqualification.', 'আয়োজকরা পেমেন্ট যাচাই করার পরই আপনার স্লট নিশ্চিত হয়। ভুয়া বা ভুল পেমেন্টের তথ্য দিলে ডিসকোয়ালিফাই করা হবে।'),
+            seedText_('The prize pool is shown on the website (currently 3,000 BDT). The organizers announce how it is shared before the first match.', 'প্রাইজ পুল ওয়েবসাইটে দেখানো থাকে (এখন ৩,০০০ টাকা)। প্রথম ম্যাচের আগে আয়োজকরা জানিয়ে দেবেন কীভাবে ভাগ হবে।'),
+            seedText_('Entry fees are not refundable after the payment is verified, unless the organizers cancel the tournament.', 'পেমেন্ট যাচাই হয়ে গেলে এন্ট্রি ফি ফেরত দেওয়া হয় না। তবে আয়োজকরা টুর্নামেন্ট বাতিল করলে ফেরত পাবেন।'),
+          ],
+        }),
+      ]),
+      seedSection_('players-names', 3, 'Players and In-Game Names', 'প্লেয়ার ও ইন-গেম নাম', [
+        seedBlock_('player-rules', 'players-names', 0, 'list', {
+          style: 'bullet',
+          items: [
+            seedText_('Every player must register their exact in-game name. Copy it from the game, with all symbols, capital letters and spaces.', 'প্রতিটি প্লেয়ারকে তার হুবহু ইন-গেম নাম দিয়ে রেজিস্টার করতে হবে। গেম থেকে কপি করুন, সব চিহ্ন, বড় হাতের অক্ষর ও স্পেসসহ।'),
+            seedText_('The result screen of Free Fire does not show team names. Teams are recognized by their players’ in-game names, so a wrong name can cost you your kills.', 'ফ্রি ফায়ারের রেজাল্ট স্ক্রিনে টিমের নাম দেখায় না। প্লেয়ারদের ইন-গেম নাম দেখে টিম চেনা হয়, তাই নাম ভুল হলে আপনার কিল হারিয়ে যেতে পারে।'),
+            seedText_('Names are locked when the tournament starts. Changing your in-game name after that is not allowed unless the organizers approve it first.', 'টুর্নামেন্ট শুরু হলে নাম লক হয়ে যায়। এরপর আয়োজকদের আগে থেকে অনুমতি ছাড়া ইন-গেম নাম বদলানো যাবে না।'),
+            seedText_('One account belongs to one player. Playing for someone else, or letting someone play on your account, is not allowed.', 'একটি অ্যাকাউন্ট একজনেরই। অন্যের হয়ে খেলা, বা নিজের অ্যাকাউন্টে অন্যকে খেলতে দেওয়া চলবে না।'),
+            seedText_('Only registered players may play. Substitutes must be registered before the tournament starts.', 'শুধু রেজিস্টার করা প্লেয়াররাই খেলতে পারবে। বদলি প্লেয়ার টুর্নামেন্ট শুরুর আগেই রেজিস্টার করতে হবে।'),
+            seedText_('Players must use the Free Fire version and device allowed by the organizers. Emulator use is allowed only if the organizers say so.', 'আয়োজকরা যে ফ্রি ফায়ার ভার্সন ও ডিভাইস অনুমতি দেবেন, সেটাই ব্যবহার করতে হবে। এমুলেটর শুধু তখনই চলবে যখন আয়োজকরা বলবেন।'),
+          ],
+        }),
+      ]),
+      seedSection_('match-day', 4, 'Match Day', 'ম্যাচের দিন', [
+        seedBlock_('match-rules', 'match-day', 0, 'list', {
+          style: 'bullet',
+          items: [
+            seedText_('The match schedule, the number of matches each day and the maps are announced on the website and in the community group.', 'ম্যাচের সময়সূচি, প্রতিদিন কয়টি ম্যাচ হবে এবং কোন ম্যাপে খেলা হবে, তা ওয়েবসাইট ও কমিউনিটি গ্রুপে জানানো হয়।'),
+            seedText_('Maps used in the tournament are Bermuda, Purgatory, Kalahari, NeXTerra and Solara. The map of each match is shown on the leaderboard page.', 'টুর্নামেন্টের ম্যাপগুলো হলো বারমুডা (Bermuda), পারগেটরি (Purgatory), কালাহারি (Kalahari), নেক্সটেরা (NeXTerra) ও সোলারা (Solara)। প্রতিটি ম্যাচের ম্যাপ লিডারবোর্ড পেজে দেখানো থাকে।'),
+            seedText_('Room ID and password are shared shortly before each match. Do not share them with anyone.', 'রুম আইডি ও পাসওয়ার্ড প্রতিটি ম্যাচের একটু আগে দেওয়া হয়। এগুলো কাউকে দেবেন না।'),
+            seedText_('Join the room before the countdown ends. A player or team who joins late may lose the slot for that match.', 'কাউন্টডাউন শেষ হওয়ার আগেই রুমে জয়েন করুন। দেরিতে জয়েন করলে সেই ম্যাচের স্লট হারাতে পারেন।'),
+            seedText_('If your connection drops, the match is not replayed and your result stays as it is.', 'আপনার ইন্টারনেট সংযোগ কেটে গেলে ম্যাচ আবার খেলানো হয় না, আপনার ফলাফল যেমন আছে তেমনই থাকবে।'),
+            seedText_('Follow every instruction of the organizers and the observer during the match.', 'ম্যাচ চলাকালীন আয়োজক ও অবজারভারের সব নির্দেশ মেনে চলুন।'),
+          ],
+        }),
+      ]),
+      seedSection_('scoring', 5, 'Scoring', 'স্কোরিং', [
+        seedBlock_('scoring-formula', 'scoring', 0, 'formula', {
+          text: seedText_(
+            'Total points of a team in a match = Placement points + Kill points + Bonus points − Penalty points',
+            'ম্যাচে একটি টিমের মোট পয়েন্ট = প্লেসমেন্ট পয়েন্ট + কিল পয়েন্ট + বোনাস পয়েন্ট − পেনাল্টি পয়েন্ট'
+          ),
+        }),
+        seedBlock_('scoring-kill-points', 'scoring', 1, 'list', {
+          style: 'bullet',
+          items: [
+            seedText_('Every kill (elimination) is worth 1 point in every mode.', 'প্রতিটি মোডে প্রতিটি কিল (এলিমিনেশন) ১ পয়েন্ট।'),
+            seedText_('Solo and Duo start with the same placement points as Squad. Organizers may change any mode’s points; current points are shown on the leaderboard.', 'সোলো ও ডুও-র প্লেসমেন্ট পয়েন্ট শুরুতে স্কোয়াডের মতোই। আয়োজকরা যেকোনো মোডের পয়েন্ট বদলাতে পারেন, আর বর্তমান পয়েন্ট লিডারবোর্ডে দেখানো থাকে।'),
+            seedText_('Solo scores each player’s own kills; Duo adds both players’ kills; Squad adds all four players’ kills. A player with no kills has 0.', 'সোলোতে প্লেয়ার নিজের কিল পায়। ডুওতে দুইজনের কিল যোগ হয়, স্কোয়াডে চারজনের কিল যোগ হয়। কোনো প্লেয়ার কাউকে না মারলে তার কিল ০।'),
+            seedText_('Bonus points, if any, are announced before the match.', 'বোনাস পয়েন্ট থাকলে ম্যাচের আগে জানানো হয়।'),
+          ],
+        }),
+        seedBlock_('scoring-linked-config', 'scoring', 2, 'linkedScoring', {
+          linked: true,
+          table: {
+            headers: [seedText_('Mode', 'মোড'), seedText_('Placement points by place', 'স্থান অনুযায়ী প্লেসমেন্ট পয়েন্ট'), seedText_('Kill point', 'কিল পয়েন্ট')],
+            alignments: ['left', 'left', 'center'],
+            rows: [
+              { cells: [seedCell_('Solo', 'সোলো'), seedCell_('1st: 12, 2nd: 9, 3rd: 8, 4th: 7, 5th: 6, 6th: 5, 7th: 4, 8th: 3, 9th: 2, 10th: 1, 11th–12th: 0', '১ম: ১২, ২য়: ৯, ৩য়: ৮, ৪র্থ: ৭, ৫ম: ৬, ৬ষ্ঠ: ৫, ৭ম: ৪, ৮ম: ৩, ৯ম: ২, ১০ম: ১, ১১–১২তম: ০'), seedCell_('1', '১')] },
+              { cells: [seedCell_('Duo', 'ডুও'), seedCell_('1st: 12, 2nd: 9, 3rd: 8, 4th: 7, 5th: 6, 6th: 5, 7th: 4, 8th: 3, 9th: 2, 10th: 1, 11th–12th: 0', '১ম: ১২, ২য়: ৯, ৩য়: ৮, ৪র্থ: ৭, ৫ম: ৬, ৬ষ্ঠ: ৫, ৭ম: ৪, ৮ম: ৩, ৯ম: ২, ১০ম: ১, ১১–১২তম: ০'), seedCell_('1', '১')] },
+              { cells: [seedCell_('Squad', 'স্কোয়াড'), seedCell_('1st: 12, 2nd: 9, 3rd: 8, 4th: 7, 5th: 6, 6th: 5, 7th: 4, 8th: 3, 9th: 2, 10th: 1, 11th–12th: 0', '১ম: ১২, ২য়: ৯, ৩য়: ৮, ৪র্থ: ৭, ৫ম: ৬, ৬ষ্ঠ: ৫, ৭ম: ৪, ৮ম: ৩, ৯ম: ২, ১০ম: ১, ১১–১২তম: ০'), seedCell_('1', '১')] },
+            ],
+          },
+        }),
+        seedBlock_('scoring-ties', 'scoring', 3, 'paragraph', {
+          text: seedText_(
+            'Tie-break order: 1) higher total points, 2) higher total kills, 3) more BOOYAHs (1st places). If teams are still equal, the organizers decide. Each day’s table counts only published matches from that day; the overall table adds all days together.',
+            'টাই হলে ক্রম: ১) বেশি মোট পয়েন্ট, ২) বেশি মোট কিল, ৩) বেশি বুয়াহ (১ম স্থান)। তারপরও সমান থাকলে আয়োজকরা সিদ্ধান্ত নেবেন। প্রতিটি দিনের টেবিলে শুধু সেই দিনের প্রকাশিত ম্যাচগুলো গোনা হয়। ওভারঅল টেবিলে সব দিনের পয়েন্ট যোগ হয়।'
+          ),
+        }),
+      ]),
+      seedSection_('results', 6, 'Results and Verification', 'ফলাফল ও যাচাই', [
+        seedBlock_('result-steps', 'results', 0, 'list', {
+          style: 'numbered',
+          items: [
+            seedText_('After each match the organizers take the in-game result screen as proof.', 'প্রতিটি ম্যাচের পর আয়োজকরা ইন-গেম রেজাল্ট স্ক্রিন প্রমাণ হিসেবে নেন।'),
+            seedText_('Results are checked by the organizers and published only after verification, so a result may appear a little after the match.', 'আয়োজকরা ফলাফল যাচাই করার পরই তা প্রকাশ করেন, তাই ম্যাচের একটু পরে ফলাফল আসতে পারে।'),
+            seedText_('Keep your own screenshots or recording of the result screen. They help if there is a dispute.', 'রেজাল্ট স্ক্রিনের নিজের স্ক্রিনশট বা রেকর্ডিং রাখুন। কোনো বিতর্ক হলে কাজে লাগবে।'),
+            seedText_('If a result was published wrongly, the organizers can correct it. The old version is kept in the history.', 'কোনো ফলাফল ভুল প্রকাশ হলে আয়োজকরা সংশোধন করতে পারেন। আগের ভার্সন ইতিহাসে রাখা হয়।'),
+          ],
+        }),
+      ]),
+      seedSection_('penalties', 7, 'Penalties', 'পেনাল্টি', [
+        seedBlock_('penalty-intro', 'penalties', 0, 'paragraph', {
+          text: seedText_(
+            'A penalty is a deduction of points, or removal from the tournament, when a team or player breaks the rules. Penalty points are subtracted from the team’s match total, which cannot go below 0.',
+            'পেনাল্টি মানে নিয়ম ভাঙলে পয়েন্ট কেটে নেওয়া বা টুর্নামেন্ট থেকে বাদ দেওয়া। পেনাল্টির পয়েন্ট ওই ম্যাচের টিমের মোট পয়েন্ট থেকে বাদ যায়; এক ম্যাচে টিমের পয়েন্ট ০-র নিচে নামে না।'
+          ),
+        }),
+        seedBlock_('penalties-table', 'penalties', 1, 'table', {
+          table: {
+            headers: [seedText_('Offence', 'অপরাধ'), seedText_('Penalty', 'শাস্তি')],
+            alignments: ['left', 'left'],
+            rows: [
+              { cells: [seedCell_('Joining the room late', 'দেরিতে রুমে জয়েন করা'), seedCell_('Warning first time, then −2 points per match', 'প্রথমবার সতর্কতা, এরপর প্রতি ম্যাচে −২ পয়েন্ট', 'yellow')] },
+              { cells: [seedCell_('Playing with an unregistered player or wrong in-game name', 'রেজিস্টার না করা প্লেয়ার দিয়ে খেলা বা ভুল ইন-গেম নাম'), seedCell_('−5 points and that player’s kills are removed. A second time: disqualification', '−৫ পয়েন্ট এবং ওই প্লেয়ারের কিল বাদ। দ্বিতীয়বার হলে ডিসকোয়ালিফাই', 'orange')] },
+              { cells: [seedCell_('Teaming with another team or intentionally helping one', 'অন্য টিমের সাথে টিমিং বা ইচ্ছে করে অন্য টিমকে সাহায্য করা'), seedCell_('−10 points per match and teaming kills removed. Serious or repeated: disqualification', 'প্রতি ম্যাচে −১০ পয়েন্ট এবং টিমিং থেকে পাওয়া কিল বাদ। গুরুতর বা বারবার হলে ডিসকোয়ালিফাই', 'red')] },
+              { cells: [seedCell_('Abusing a game bug or glitch', 'গেমের বাগ বা গ্লিচের অপব্যবহার'), seedCell_('−5 points up to disqualification, depending on severity', 'গুরুত্ব অনুযায়ী −৫ পয়েন্ট থেকে ডিসকোয়ালিফাই পর্যন্ত', 'orange')] },
+              { cells: [seedCell_('Abusive language, threats or harassment', 'গালিগালাজ, হুমকি বা হয়রানি'), seedCell_('Warning, then −3 points, then −5 points, then disqualification', 'সতর্কতা, তারপর −৩ পয়েন্ট, তারপর −৫ পয়েন্ট, তারপর ডিসকোয়ালিফাই', 'orange')] },
+              { cells: [seedCell_('Not following organizer or observer instructions', 'আয়োজক বা অবজারভারের নির্দেশ না মানা'), seedCell_('−3 points', '−৩ পয়েন্ট', 'yellow')] },
+              { cells: [seedCell_('Sharing the Room ID or password with outsiders', 'রুম আইডি বা পাসওয়ার্ড বাইরের কারো সাথে শেয়ার করা'), seedCell_('Disqualification', 'ডিসকোয়ালিফাই', 'red')] },
+              { cells: [seedCell_('False information (fake payment, name or proof)', 'ভুয়া তথ্য (ভুয়া পেমেন্ট, নাম বা প্রমাণ)'), seedCell_('Disqualification, no refund', 'ডিসকোয়ালিফাই, কোনো ফেরত নয়', 'red')] },
+              { cells: [seedCell_('Hacks, cheats, mods, macros or unfair third-party tools', 'হ্যাক, চিট, মড, ম্যাক্রো বা অন্যায্য থার্ড-পার্টি টুল'), seedCell_('Immediate disqualification, no refund, and a ban from future BBC events', 'সঙ্গে সঙ্গে ডিসকোয়ালিফাই, কোনো ফেরত নয়, এবং ভবিষ্যতের BBC ইভেন্ট থেকে নিষিদ্ধ', 'red')] },
+            ],
+          },
+        }),
+        seedBlock_('penalty-notes', 'penalties', 2, 'list', {
+          style: 'bullet',
+          items: [
+            seedText_('Penalties are announced on the leaderboard with a short reason.', 'পেনাল্টি সংক্ষিপ্ত কারণসহ লিডারবোর্ডে জানানো হয়।'),
+            seedText_('Organizers may give a stricter or lighter penalty if the case is unusual.', 'ঘটনা অস্বাভাবিক হলে আয়োজকরা কড়া বা হালকা শাস্তি দিতে পারেন।'),
+          ],
+        }),
+      ]),
+      seedSection_('fair-play', 8, 'Fair Play', 'ন্যায্য খেলা', [
+        seedBlock_('fair-play-rules', 'fair-play', 0, 'list', {
+          style: 'bullet',
+          items: [
+            seedText_('Play honestly and respect every player, the observers and the organizers.', 'সততার সাথে খেলুন এবং সব প্লেয়ার, অবজারভার ও আয়োজককে সম্মান করুন।'),
+            seedText_('No cheating, teaming, sharing room details, or toxic behavior in chat or voice.', 'চিটিং, টিমিং, রুমের তথ্য শেয়ার করা, আর চ্যাট বা ভয়েসে খারাপ আচরণ করা যাবে না।'),
+            seedText_('Organizers can remove any player or team who harms the fairness or spirit of the tournament.', 'যে প্লেয়ার বা টিম টুর্নামেন্টের ন্যায্যতা বা সম্মানহানি করে, আয়োজকরা তাদের সরিয়ে দিতে পারেন।'),
+          ],
+        }),
+      ]),
+      seedSection_('disputes', 9, 'Disputes', 'অভিযোগ', [
+        seedBlock_('dispute-rules', 'disputes', 0, 'list', {
+          style: 'bullet',
+          items: [
+            seedText_('If you disagree with a result or penalty, tell organizers in the official support channel on the website within 30 minutes after publication. Send your screenshot or recording.', 'কোনো ফলাফল বা পেনাল্টি নিয়ে আপত্তি থাকলে, ফলাফল প্রকাশের ৩০ মিনিটের মধ্যে ওয়েবসাইটের অফিসিয়াল সাপোর্টে আয়োজকদের জানান। সাথে আপনার স্ক্রিনশট বা রেকর্ডিং দিন।'),
+            seedText_('Late complaints may not be accepted.', 'দেরিতে করা অভিযোগ গ্রহণ নাও করা হতে পারে।'),
+            seedText_('The decision of the organizers is final.', 'আয়োজকদের সিদ্ধান্তই চূড়ান্ত।'),
+          ],
+        }),
+      ]),
+      seedSection_('prizes', 10, 'Prizes', 'পুরস্কার', [
+        seedBlock_('prize-rules', 'prizes', 0, 'list', {
+          style: 'bullet',
+          items: [
+            seedText_('Prizes are paid only after results are verified, and only to the registered winner by bKash or Nagad.', 'ফলাফল যাচাইয়ের পরই পুরস্কার দেওয়া হয়, এবং শুধু রেজিস্টার করা বিজয়ীকে বিকাশ বা নগদে পাঠানো হয়।'),
+            seedText_('Winners must give a correct payment number. A wrong number is the winner’s responsibility.', 'বিজয়ীকে সঠিক পেমেন্ট নম্বর দিতে হবে। ভুল নম্বর দিলে তার দায় বিজয়ীর।'),
+            seedText_('A disqualified team loses its right to any prize.', 'ডিসকোয়ালিফাই হওয়া টিম কোনো পুরস্কার পাবে না।'),
+          ],
+        }),
+      ]),
+      seedSection_('rule-changes', 11, 'Changes to the Rules', 'নিয়মে পরিবর্তন', [
+        seedBlock_('rule-change-note', 'rule-changes', 0, 'paragraph', {
+          text: seedText_(
+            'Organizers may change the schedule or rules if needed. Any change is announced on the website and in the community group before it takes effect.',
+            'প্রয়োজন হলে আয়োজকরা সময়সূচি বা নিয়ম বদলাতে পারেন। কোনো পরিবর্তন কার্যকর হওয়ার আগে ওয়েবসাইট ও কমিউনিটি গ্রুপে জানানো হবে।'
+          ),
+        }),
+      ]),
+    ],
+  };
+
+  writeRulebookCopy_('DRAFT', draft, 'SEED_IMPORT');
+  publishInitialRulebookDefaults();
+  Logger.log('Imported the bilingual Rulebook into DRAFT and PUBLISHED as version 1. Organizers can edit the draft and publish future changes from Control Room.');
 }

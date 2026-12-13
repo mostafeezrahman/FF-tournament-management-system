@@ -916,6 +916,15 @@ The homepage never writes data.
 - Public News cards request images through the site image relay using the saved post ID. If the saved preview URL is empty or expired, the relay asks Apps Script to load that published post from `news_posts`, re-fetch its Facebook Open Graph image with `UrlFetchApp`, and return the image bytes. This fallback requires deploying the updated `apps-script/Code.gs`; Apps Script must be authorized to make external requests. It does not require storing image files in the Sheet.
 - Facebook may block metadata previews for some private or restricted pages. When no preview can be read, the post still gets a fallback headline and can be published without a cover image.
 
+### `/rules` — Published Rulebook
+
+- The public page reads only the published bilingual copy; draft edits are private to organizers. The page uses the existing site language preference, and `?lang=en` / `?lang=bn` updates that same preference.
+- The Rulebook tab in `/manager` edits page settings, visible sections, and ordered content blocks. Use **SAVE DRAFT** to persist unpublished changes, **PREVIEW** to inspect them, and **PUBLISH** to increment the version and create a history snapshot. Restoring a historical version only replaces the draft.
+- Paragraph, list, callout, formula, table, and linked-scoring blocks are supported. Linked scoring reads the existing `LB_Scoring` configuration; table cells and other text fall back to the other language when one translation is missing.
+- The contents list is sticky on desktop and mobile. **Download PDF** generates a high-contrast, multi-page PDF directly in the selected language without opening the print dialog; no static PDF is stored.
+- The registration wizard requires players to acknowledge the Rulebook before submission. The agreement opens `/rules` in a new tab; registration/payment validation remains server-authoritative.
+- Public Rulebook content is cached for 60 seconds and its cache is invalidated on publish, so updates appear immediately after a successful publish. No new environment variables are required.
+
 ### `/register` — Registration and status lookup
 
 **Rendering:** server component that fetches config; the interactive sections are client components.
@@ -937,6 +946,7 @@ The homepage never writes data.
 | 4 | Registration Submitted | Sees registration ID, payment ID, amount, and the one-time Team Code with a copy button |
 
 The amount is not user-editable: it comes from the live config for the selected mode. The server independently verifies it.
+Before submission, the player must check the required agreement to read and follow the Rulebook; the link opens `/rules` in a new tab.
 
 #### Status lookup
 
@@ -1238,6 +1248,17 @@ Select the **Leaderboard** tab in `/manager` to manage tournament results. The s
 - Add or delete matches inside the active day.
 - Select a match map and assign the match to a tournament day.
 - Add registered or manual entries to the match and record placements and kills.
+
+### Rulebook tab
+
+The Rulebook tab is lazy-loaded at `/manager?tab=rulebook`. It manages the draft independently of the other tabs:
+
+1. Add, reorder, show/hide, or remove sections in the left panel; edit page settings there as well.
+2. Select a section and add or reorder content blocks. Edit English and Bengali together; table cells support spreadsheet paste and row/column controls.
+3. Use **PREVIEW** to open the organizer-only `/rules?preview=1` view in a separate tab.
+4. **SAVE DRAFT** persists changes without changing public content. **PUBLISH** shows a summary, then publishes a new version and saves a snapshot. **Restore this version** loads the chosen snapshot into the draft; publish it separately to make it public.
+
+The Apps Script source remains a single file, `apps-script/Code.gs`. After replacing it in the existing Apps Script project and deploying a new version of the existing Web App, run `setupRulebookSheets()` once. It creates the five Rulebook-only tabs and initializes the supplied bilingual content as both the editable draft and published version 1. The first public Rulebook or manager Rulebook request also performs this initialization if needed, including publishing a draft left by the earlier seed-only version. `importRulebookSeed()` is a guarded manual utility for an empty workbook; do not rerun it after sections exist. Future edits remain drafts until an organizer publishes them. Do not create a separate `.gs` file for the Rulebook seed.
 - Save draft results, publish or unpublish a match, and reload values from Google Sheets.
 - Edit placement points, kill point, BOOYAH bonus, penalty, and tiebreakers.
 - View the live standings preview for the active day or all matches.
@@ -2126,6 +2147,21 @@ status | submitted_time | reviewed_time | manager | rejection_reason
 
 ROOM_CREDENTIALS
 room_id | password | release_time | update_time | updater
+
+Rulebook_Settings
+copy | key | valueJson | updatedAt | updatedBy
+
+Rulebook_Sections
+copy | id | order | visible | titleEn | titleBn | updatedAt | updatedBy
+
+Rulebook_Blocks
+copy | id | sectionId | order | type | dataJson | updatedAt | updatedBy
+
+Rulebook_Meta
+version | lastPublishedAt | publishedBy
+
+Rulebook_History
+version | publishedAt | publishedBy | snapshotJson
 
 MANAGER_ACCOUNTS
 manager_id | email | password_hash | salt | role | active_flag | created_time

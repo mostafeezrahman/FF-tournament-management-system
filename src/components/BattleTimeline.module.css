@@ -138,16 +138,8 @@
 .title {
   max-width: 100%;
   margin: 18px 0 0;
-  background:
-    radial-gradient(circle at 18% 35%, rgba(16, 12, 10, 0.3) 0 1px, transparent 1.6px),
-    radial-gradient(circle at 72% 64%, rgba(16, 12, 10, 0.26) 0 1px, transparent 1.6px),
-    radial-gradient(circle at 46% 22%, rgba(255, 255, 255, 0.32) 0 1px, transparent 1.4px),
-    linear-gradient(102deg, #fff7dc 0%, #ffe6a8 25%, #fbbf24 52%, #ff8a2a 72%, #ffe6a8 100%);
-  background-size: 26px 26px, 34px 34px, 22px 22px, 100% 100%;
-  -webkit-background-clip: text;
-  background-clip: text;
-  color: transparent;
-  -webkit-text-fill-color: transparent;
+  color: #fff;
+  -webkit-text-fill-color: #fff;
   font-family: var(--font-booyah), var(--font-space-grotesk), sans-serif;
   font-size: clamp(54px, 9.2vw, 128px);
   font-weight: 400;
@@ -155,7 +147,7 @@
   letter-spacing: 0.01em;
   overflow-wrap: anywhere;
   text-transform: uppercase;
-  filter: drop-shadow(0 10px 26px rgba(0, 0, 0, 0.82)) drop-shadow(0 0 36px rgba(251, 191, 36, 0.16));
+  filter: drop-shadow(0 10px 26px rgba(0, 0, 0, 0.82));
 }
 
 .subtitle {

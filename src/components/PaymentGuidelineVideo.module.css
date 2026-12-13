@@ -116,12 +116,16 @@
   filter: drop-shadow(0 8px 22px rgba(0, 0, 0, 0.75));
 }
 
-.title span {
-  background: linear-gradient(102deg, #fff7dc 0%, #ffe6a8 24%, #fbbf24 52%, #ff8a2a 76%, #ffe6a8 100%);
-  -webkit-background-clip: text;
-  background-clip: text;
-  color: transparent;
-  -webkit-text-fill-color: transparent;
+.title::after,
+.posterHeadline::after {
+  display: inline-block;
+  width: 24px;
+  height: 7px;
+  margin-left: 10px;
+  background: radial-gradient(circle, #ff3b4e 1.5px, transparent 1.8px) left center / 7px 7px repeat-x;
+  content: '';
+  filter: drop-shadow(0 0 6px rgba(255, 59, 78, 0.65));
+  vertical-align: middle;
 }
 
 .mustWatchBadge {
@@ -375,18 +379,15 @@
 
 .posterHeadline {
   display: block;
-  background: linear-gradient(102deg, #fff7dc 0%, #ffe6a8 24%, #fbbf24 52%, #ff8a2a 76%, #ffe6a8 100%);
-  -webkit-background-clip: text;
-  background-clip: text;
-  color: transparent;
-  -webkit-text-fill-color: transparent;
+  color: #fff;
+  -webkit-text-fill-color: #fff;
   font-family: var(--font-booyah), var(--font-space-grotesk), sans-serif;
   font-size: clamp(27px, 6.8vw, 40px);
   font-weight: 400;
   letter-spacing: 0.01em;
   line-height: 0.9;
   text-transform: uppercase;
-  filter: drop-shadow(0 10px 24px rgba(0, 0, 0, 0.82)) drop-shadow(0 0 30px rgba(251, 191, 36, 0.12));
+  filter: drop-shadow(0 10px 24px rgba(0, 0, 0, 0.82));
 }
 
 .posterSub {

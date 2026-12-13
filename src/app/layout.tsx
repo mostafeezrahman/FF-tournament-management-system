@@ -1,6 +1,7 @@
 import type { Metadata } from 'next';
 import { cookies } from 'next/headers';
 import localFont from 'next/font/local';
+import { Noto_Sans_Bengali } from 'next/font/google';
 import './globals.css';
 import 'locomotive-scroll/dist/locomotive-scroll.css';
 import { ScrollEnhancements } from '@/components/ScrollEnhancements';
@@ -56,6 +57,14 @@ const spaceMono = localFont({
   display: 'swap',
 });
 
+const notoSansBengali = Noto_Sans_Bengali({
+  subsets: ['bengali', 'latin'],
+  weight: ['400', '500', '600', '700'],
+  variable: '--font-noto-sans-bengali',
+  display: 'swap',
+  preload: false,
+});
+
 export const metadata: Metadata = {
   title: 'Baliadangi BOOYAH Cup R1 — Free Fire Tournament',
   description: 'Official community tournament registration, payment verification, and match room portal.',
@@ -73,7 +82,7 @@ export default async function RootLayout({ children }: { children: React.ReactNo
     <html
       lang={locale}
       data-scroll-behavior="smooth"
-      className={`${moonscape.variable} ${cascadiaCode.variable} ${spaceGrotesk.variable} ${spaceMono.variable}`}
+      className={`${moonscape.variable} ${cascadiaCode.variable} ${spaceGrotesk.variable} ${spaceMono.variable} ${notoSansBengali.variable}`}
     >
       <body data-language={locale} className="font-sans antialiased bg-arena-950 text-zinc-100 min-h-screen flex flex-col">
         <ScrollEnhancements />

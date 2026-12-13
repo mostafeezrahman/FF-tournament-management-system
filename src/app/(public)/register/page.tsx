@@ -1,6 +1,4 @@
-import Link from 'next/link';
 import { cookies } from 'next/headers';
-import { ArrowLeft } from 'lucide-react';
 import { isBackendConfigured } from '@/lib/appsScript';
 import { getPublicConfigResponse } from '@/lib/publicConfig';
 import { normalizeTournamentName } from '@/lib/types';
@@ -27,13 +25,6 @@ export default async function RegisterPage() {
 
       <main className="flex-1 max-w-4xl w-full mx-auto px-4 py-8 sm:py-12 space-y-10">
         <div>
-          <Link
-            href="/"
-            className="inline-flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wider text-zinc-400 hover:text-volt-400 mb-3"
-          >
-            <ArrowLeft className="w-3.5 h-3.5" />
-            {translate(locale, 'Back to Tournament Overview')}
-          </Link>
           <h1 className="font-display text-3xl sm:text-5xl uppercase font-bold text-white">
             {translate(locale, 'Registration & Team Lookup')}
           </h1>

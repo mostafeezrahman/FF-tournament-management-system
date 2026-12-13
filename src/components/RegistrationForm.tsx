@@ -75,6 +75,7 @@ export function RegistrationForm({ config }: { config: PublicTournamentConfig })
   const [paymentMethod, setPaymentMethod] = useState<PaymentMethod>('BKASH');
   const [senderPhone, setSenderPhone] = useState('');
   const [transactionId, setTransactionId] = useState('');
+  const [rulebookAccepted, setRulebookAccepted] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [receiptWarning, setReceiptWarning] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
@@ -175,6 +176,11 @@ export function RegistrationForm({ config }: { config: PublicTournamentConfig })
   const handleSubmit = async () => {
     setError(null);
     setReceiptWarning(null);
+    if (!rulebookAccepted) {
+      setError('You must read and agree to the Rulebook before submitting.');
+      return;
+    }
+
     const payload = {
       mode,
       teamName: mode === 'SOLO' ? activePlayers[0]?.name || '' : teamName,
@@ -567,6 +573,11 @@ export function RegistrationForm({ config }: { config: PublicTournamentConfig })
           transactionId={transactionId}
           error={error}
           submitting={submitting}
+          rulebookAccepted={rulebookAccepted}
+          onRulebookAcceptedChange={(accepted) => {
+            setRulebookAccepted(accepted);
+            if (accepted) setError(null);
+          }}
           onPaymentMethodChange={setPaymentMethod}
           onSenderPhoneChange={setSenderPhone}
           onTransactionIdChange={setTransactionId}

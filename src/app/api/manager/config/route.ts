@@ -1,3 +1,4 @@
+import { revalidateTag } from 'next/cache';
 import { NextRequest, NextResponse } from 'next/server';
 import { callAppsScript, getManagerTokenFromCookies } from '@/lib/appsScript';
 import { readJsonObject } from '@/lib/api';
@@ -12,5 +13,6 @@ export async function POST(req: NextRequest) {
   }
 
   const result = await callAppsScript('manager.updateConfig', body, { sessionToken: token });
+  if (result.ok) revalidateTag('public-config', { expire: 0 });
   return NextResponse.json(result, { status: result.ok ? 200 : 400 });
 }

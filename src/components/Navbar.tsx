@@ -1,99 +1,190 @@
+'use client';
+
 import Image from 'next/image';
 import Link from 'next/link';
-import { CalendarClock, ClipboardList, Newspaper, ShieldCheck, Trophy } from 'lucide-react';
+import { usePathname } from 'next/navigation';
+import { useEffect, useRef, useState } from 'react';
+import { BookOpen, CalendarClock, ClipboardList, House, Newspaper, ShieldCheck, Trophy } from 'lucide-react';
 import { translate, type Locale } from '@/lib/i18n';
 import { LanguageSwitcher } from './LanguageSwitcher';
 import { MobileNavigationMenu } from './MobileNavigationMenu';
+import styles from './Navbar.module.css';
 
 interface NavbarProps {
   tournamentName?: string;
   eventLogoUrl?: string;
   overlay?: boolean;
   locale?: Locale;
+  isLive?: boolean;
 }
 
-export function Navbar({ tournamentName, eventLogoUrl, overlay = false, locale = 'en' }: NavbarProps) {
+const links = [
+  { href: '/', label: 'Home', Icon: House },
+  { href: '/news', label: 'News & Updates', Icon: Newspaper },
+  { href: '/timeline', label: 'Battle Timeline', Icon: CalendarClock },
+  { href: '/leaderboard', label: 'Leaderboard', Icon: Trophy },
+  { href: '/rules', label: 'Rulebook', Icon: BookOpen },
+  { href: '/register', label: 'Register & Status', Icon: ClipboardList },
+  { href: '/manager/login', label: 'Control Room', Icon: ShieldCheck },
+] as const;
+
+function getRouteHref(pathname: string) {
+  return links.find(({ href }) => pathname === href || pathname.startsWith(`${href}/`))?.href ?? null;
+}
+
+export function Navbar({ tournamentName, eventLogoUrl, overlay = false, locale = 'en', isLive = true }: NavbarProps) {
+  const pathname = usePathname();
   const customLogo = !overlay && eventLogoUrl ? eventLogoUrl : null;
+  const navRef = useRef<HTMLElement>(null);
+  const activePillRef = useRef<HTMLSpanElement>(null);
+  const [compact, setCompact] = useState(false);
+  const [sectionActive, setSectionActive] = useState<{ pathname: string; href: string } | null>(null);
+  const routeHref = getRouteHref(pathname);
+  const activeHref = sectionActive?.pathname === pathname ? sectionActive.href : routeHref;
+
+  useEffect(() => {
+    const main = document.querySelector('main');
+    if (!main) return;
+
+    const sections = Array.from(main.querySelectorAll<HTMLElement>('section[id], [data-nav-href]'));
+    const matchingSections = sections.flatMap((section) => {
+      const sectionHref = section.dataset.navHref ?? `/${section.id}`;
+      return links.some(({ href }) => href === sectionHref) ? [{ section, href: sectionHref }] : [];
+    });
+    if (!matchingSections.length) return;
+
+    const observer = new IntersectionObserver(
+      (entries) => {
+        const visible = entries
+          .filter((entry) => entry.isIntersecting)
+          .sort((a, b) => b.intersectionRatio - a.intersectionRatio)[0];
+        if (!visible) return;
+        const section = matchingSections.find(({ section: item }) => item === visible.target);
+        if (section) setSectionActive({ pathname, href: section.href });
+      },
+      { rootMargin: '-20% 0px -65% 0px', threshold: [0, 0.25, 0.5, 0.75, 1] },
+    );
+
+    matchingSections.forEach(({ section }) => observer.observe(section));
+    return () => observer.disconnect();
+  }, [pathname]);
+
+  useEffect(() => {
+    let frame = 0;
+    const updateScrollState = () => {
+      cancelAnimationFrame(frame);
+      frame = requestAnimationFrame(() => {
+        const scrollTop = window.scrollY;
+        setCompact((current) => (current === (scrollTop > 24) ? current : scrollTop > 24));
+      });
+    };
+
+    updateScrollState();
+    window.addEventListener('scroll', updateScrollState, { passive: true });
+    window.addEventListener('resize', updateScrollState);
+    return () => {
+      cancelAnimationFrame(frame);
+      window.removeEventListener('scroll', updateScrollState);
+      window.removeEventListener('resize', updateScrollState);
+    };
+  }, []);
+
+  useEffect(() => {
+    const nav = navRef.current;
+    const pill = activePillRef.current;
+    if (!nav || !pill) return;
+    const activeLink = nav.querySelector<HTMLElement>('[data-active="true"]');
+
+    const updatePill = () => {
+      if (!activeLink) {
+        pill.style.width = '0px';
+        return;
+      }
+      const navRect = nav.getBoundingClientRect();
+      const linkRect = activeLink.getBoundingClientRect();
+      pill.style.width = `${linkRect.width}px`;
+      pill.style.transform = `translate(${linkRect.left - navRect.left}px, -50%)`;
+    };
+
+    updatePill();
+    const observer = new ResizeObserver(updatePill);
+    observer.observe(nav);
+    if (activeLink) observer.observe(activeLink);
+    return () => observer.disconnect();
+  }, [activeHref, locale]);
 
   return (
-    <header
-      className={
-        overlay
-          ? 'absolute top-0 inset-x-0 z-50 bg-transparent'
-          : 'sticky top-0 z-40 border-b border-red-500/20 bg-arena-950/90 backdrop-blur-md'
-      }
-    >
-      <div className="max-w-7xl mx-auto px-3 sm:px-6 lg:px-10 h-[4.25rem] sm:h-20 flex items-center justify-between gap-2 sm:gap-3">
-        <Link
-          href="/"
-          aria-label={tournamentName || 'Baliadangi Booyah Community Home'}
-          className={`flex items-center gap-2 sm:gap-3 min-w-0 group focus:outline-none focus-visible:ring-2 rounded ${
-            overlay ? 'focus-visible:ring-[#ff3b4e]' : 'focus-visible:ring-volt-400'
-          }`}
-        >
-          {customLogo ? (
-            <Image
-              src={customLogo}
-              alt={`${tournamentName || 'BBC Esports'} logo`}
-              width={36}
-              height={36}
-              sizes="36px"
-              className="h-9 w-9 object-contain rounded border border-red-500/30 bg-arena-900 p-1"
-            />
-          ) : (
-            <Image
-              src="/images/logos/bbc-logo.png"
-              alt="Baliadangi BOOYAH Community logo"
-              width={720}
-              height={276}
-              priority
-              className={`h-7 sm:h-8 w-auto object-contain shrink-0 transition-transform duration-200 group-hover:scale-[1.02] ${
-                overlay ? 'drop-shadow-[0_2px_14px_rgba(255,34,59,0.4)]' : ''
-              }`}
-            />
-          )}
-        </Link>
+    <header className={`${styles.header} ${overlay ? styles.overlay : ''}`}>
+      <div className={styles.frame}>
+        <div className={`${styles.bar} ${compact ? styles.compact : ''}`}>
+          <Link
+            href="/"
+            aria-label={tournamentName || 'Baliadangi Booyah Community Home'}
+            className={styles.logoLink}
+          >
+            {customLogo ? (
+              <Image
+                src={customLogo}
+                alt={`${tournamentName || 'BBC Esports'} logo`}
+                width={36}
+                height={36}
+                sizes="36px"
+                className={styles.customLogo}
+              />
+            ) : (
+              <Image
+                src="/images/logos/bbc-logo.png"
+                alt="Baliadangi BOOYAH Community logo"
+                width={720}
+                height={276}
+                priority
+                className={styles.logo}
+              />
+            )}
+          </Link>
 
-        <div className="flex shrink-0 items-center gap-2 sm:gap-3">
-          <nav aria-label={translate(locale, 'Primary Navigation')} className="hidden items-center gap-1.5 lg:flex lg:gap-3">
-            <Link
-              href="/news"
-              className={`inline-flex min-h-11 items-center gap-1.5 px-2.5 text-[11px] font-semibold uppercase tracking-wider transition-colors sm:text-xs lg:text-sm ${overlay ? 'text-zinc-200 hover:text-[#ff3b4e]' : 'text-slate-300 hover:text-volt-400'}`}
-            >
-              <Newspaper className="h-4 w-4" aria-hidden="true" />
-              {translate(locale, 'News & Updates')}
-            </Link>
-            <Link
-              href="/timeline"
-              className={`inline-flex min-h-11 items-center gap-1.5 px-2.5 text-[11px] font-semibold uppercase tracking-wider transition-colors sm:text-xs lg:text-sm ${overlay ? 'text-zinc-200 hover:text-[#ff3b4e]' : 'text-slate-300 hover:text-volt-400'}`}
-            >
-              <CalendarClock className="h-4 w-4" aria-hidden="true" />
-              {translate(locale, 'Battle Timeline')}
-            </Link>
-            <Link
-              href="/leaderboard"
-              className={`inline-flex min-h-11 items-center gap-1.5 px-2.5 text-[11px] font-semibold uppercase tracking-wider transition-colors sm:text-xs lg:text-sm ${overlay ? 'text-zinc-200 hover:text-[#ff3b4e]' : 'text-slate-300 hover:text-volt-400'}`}
-            >
-              <Trophy className="h-4 w-4" aria-hidden="true" />
-              {translate(locale, 'Leaderboard')}
-            </Link>
-            <Link
-              href="/register"
-              className={`inline-flex min-h-11 items-center gap-1.5 px-2.5 text-[11px] font-semibold uppercase tracking-wider transition-colors sm:text-xs lg:text-sm ${overlay ? 'text-zinc-200 hover:text-[#ff3b4e]' : 'text-slate-300 hover:text-volt-400'}`}
-            >
-              <ClipboardList className="h-4 w-4" aria-hidden="true" />
-              {translate(locale, 'Register & Status')}
-            </Link>
+          <nav
+            ref={navRef}
+            aria-label={translate(locale, 'Primary Navigation')}
+            className={styles.desktopNav}
+          >
+            <span ref={activePillRef} className={styles.activePill} aria-hidden="true" />
+            {links.slice(0, 6).map(({ href, label, Icon }) => {
+              const active = activeHref === href;
+              return (
+                <Link
+                  key={href}
+                  href={href}
+                  aria-label={translate(locale, label)}
+                  aria-current={active ? 'page' : undefined}
+                  data-active={active}
+                  className={`${styles.navLink} ${href === '/register' ? styles.cta : ''}`}
+                  title={translate(locale, label)}
+                >
+                  <Icon className={styles.navIcon} aria-hidden="true" />
+                  {href === '/leaderboard' && isLive && <span className={styles.liveDot} aria-hidden="true" />}
+                  <span className={styles.navLabel}>{translate(locale, label)}</span>
+                </Link>
+              );
+            })}
+          </nav>
+
+          <div className={styles.desktopTools}>
             <Link
               href="/manager/login"
-              className={`inline-flex min-h-11 items-center justify-center gap-1.5 rounded border px-2.5 text-[11px] font-semibold uppercase tracking-wider transition-colors sm:text-xs lg:text-sm ${overlay ? 'border-white/25 text-zinc-200 hover:border-[#ff3b4e]/60 hover:text-[#ff3b4e]' : 'border-slate-700/80 text-slate-400 hover:border-trophy-400/50 hover:text-trophy-400'}`}
+              aria-label={translate(locale, 'Control Room')}
+              aria-current={activeHref === '/manager/login' ? 'page' : undefined}
+              data-active={activeHref === '/manager/login'}
+              className={styles.controlLink}
+              title={translate(locale, 'Control Room')}
             >
-              <ShieldCheck className="h-4 w-4" aria-hidden="true" />
-              {translate(locale, 'Control Room')}
+              <ShieldCheck className={styles.navIcon} aria-hidden="true" />
+              <span className={styles.navLabel}>{translate(locale, 'Control Room')}</span>
             </Link>
-          </nav>
-          <MobileNavigationMenu locale={locale} overlay={overlay} />
-          <LanguageSwitcher />
+            <LanguageSwitcher />
+          </div>
+
+          <MobileNavigationMenu locale={locale} activeHref={activeHref} isLive={isLive} />
         </div>
       </div>
     </header>

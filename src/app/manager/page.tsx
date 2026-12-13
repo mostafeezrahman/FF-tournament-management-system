@@ -3,7 +3,9 @@
 import { useCallback, useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import Image from 'next/image';
+import dynamic from 'next/dynamic';
 import {
+  BookOpen,
   LogOut,
   Download,
   Check,
@@ -22,6 +24,11 @@ import { TimelineManager } from '@/components/TimelineManager';
 import { LeaderboardManager } from '@/components/manager/LeaderboardManager';
 import { normalizeTournamentName, normalizeWalletNumber, type NewsPost } from '@/lib/types';
 import { normalizeBdPhone } from '@/lib/validation';
+
+const RulebookManager = dynamic(() => import('@/components/manager/RulebookManager'), {
+  ssr: false,
+  loading: () => <div role="status" className="rounded-xl border border-white/10 bg-arena-900 p-6 text-sm text-slate-400">Loading Rulebook editor…</div>,
+});
 
 interface TeamRecord {
   registrationId: string;
@@ -85,13 +92,22 @@ export default function ManagerDashboardPage() {
   const [data, setData] = useState<OverviewPayload | null>(null);
   const [loading, setLoading] = useState(true);
   const [tab, setTab] = useState<
-    'teams' | 'config' | 'room' | 'logs' | 'news' | 'timeline' | 'leaderboard'
+    'teams' | 'config' | 'room' | 'logs' | 'news' | 'timeline' | 'leaderboard' | 'rulebook'
   >('teams');
   const [leaderboardOpened, setLeaderboardOpened] = useState(false);
+  const [rulebookOpened, setRulebookOpened] = useState(false);
   const [search, setSearch] = useState('');
   const [modeFilter, setModeFilter] = useState('ALL');
   const [statusFilter, setStatusFilter] = useState('ALL');
   const [bannerMsg, setBannerMsg] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (new URLSearchParams(window.location.search).get('tab') === 'rulebook') {
+      // eslint-disable-next-line react-hooks/set-state-in-effect
+      setTab('rulebook');
+      setRulebookOpened(true);
+    }
+  }, []);
 
   const [cfgForm, setCfgForm] = useState<Record<string, string>>({});
   const [roomForm, setRoomForm] = useState({ roomId: '', password: '', releaseTime: '' });
@@ -366,6 +382,7 @@ export default function ManagerDashboardPage() {
             { id: 'logs', label: 'Activity log', icon: Activity },
             { id: 'news', label: 'News & Updates', icon: Newspaper },
             { id: 'leaderboard', label: 'Leaderboard', icon: Trophy },
+            { id: 'rulebook', label: 'Rulebook', icon: BookOpen },
           ].map((item) => {
             const Icon = item.icon;
             return (
@@ -375,6 +392,8 @@ export default function ManagerDashboardPage() {
                 onClick={() => {
                   setTab(item.id as typeof tab);
                   if (item.id === 'leaderboard') setLeaderboardOpened(true);
+                  if (item.id === 'rulebook') setRulebookOpened(true);
+                  router.replace(item.id === 'rulebook' ? '/manager?tab=rulebook' : '/manager', { scroll: false });
                 }}
                 aria-pressed={tab === item.id}
                 className={`inline-flex min-h-12 min-w-0 items-center justify-center gap-2 rounded-xl px-2 sm:px-4 text-[11px] font-bold sm:text-xs ${
@@ -393,6 +412,12 @@ export default function ManagerDashboardPage() {
         {leaderboardOpened && (
           <div className={tab === 'leaderboard' ? 'min-w-0' : 'hidden'}>
             <LeaderboardManager isActive={tab === 'leaderboard'} />
+          </div>
+        )}
+
+        {rulebookOpened && (
+          <div className={tab === 'rulebook' ? 'min-w-0' : 'hidden'}>
+            <RulebookManager />
           </div>
         )}
 

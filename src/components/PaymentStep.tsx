@@ -1,6 +1,7 @@
 'use client';
 
 import Image from 'next/image';
+import Link from 'next/link';
 import { useEffect, useRef, useState } from 'react';
 import type { CSSProperties } from 'react';
 import {
@@ -34,10 +35,12 @@ interface PaymentStepProps {
   transactionId: string;
   error: string | null;
   submitting: boolean;
+  rulebookAccepted: boolean;
   onPaymentMethodChange: (method: PaymentMethod) => void;
   onSenderPhoneChange: (value: string) => void;
   onTransactionIdChange: (value: string) => void;
   onClearError: () => void;
+  onRulebookAcceptedChange: (accepted: boolean) => void;
   onBack: () => void;
   onSubmit: () => void;
 }
@@ -89,10 +92,12 @@ export function PaymentStep({
   transactionId,
   error,
   submitting,
+  rulebookAccepted,
   onPaymentMethodChange,
   onSenderPhoneChange,
   onTransactionIdChange,
   onClearError,
+  onRulebookAcceptedChange,
   onBack,
   onSubmit,
 }: PaymentStepProps) {
@@ -389,6 +394,35 @@ export function PaymentStep({
           <p className={styles.vaultIntro}>
             {t('Enter the sender number and TrxID from your payment message. Submitting this claim reserves your slot and unlocks your private Team Code. The organizer still checks the payment manually before room details are released.')}
           </p>
+
+          <label
+            htmlFor="rulebook-agreement"
+            className="mb-5 flex items-start gap-3 rounded-xl border border-white/10 bg-white/[0.03] p-4 text-sm leading-relaxed text-zinc-200"
+          >
+            <input
+              id="rulebook-agreement"
+              type="checkbox"
+              required
+              checked={rulebookAccepted}
+              onChange={(event) => {
+                onRulebookAcceptedChange(event.target.checked);
+                onClearError();
+              }}
+              className="mt-1 h-4 w-4 shrink-0 accent-volt-500 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-volt-300"
+            />
+            <span>
+              {locale === 'bn' ? 'আমি ' : 'I have read and agree to the '}
+              <Link
+                href="/rules"
+                target="_blank"
+                rel="noopener noreferrer"
+                className="font-bold text-volt-300 underline decoration-volt-400/50 underline-offset-4 hover:text-white"
+              >
+                {t('Rulebook')}
+              </Link>
+              {locale === 'bn' ? ' পড়েছি এবং মানছি' : ''}
+            </span>
+          </label>
 
           <div className={styles.fieldGrid}>
             <label className={styles.field} htmlFor="payment-sender-phone">
