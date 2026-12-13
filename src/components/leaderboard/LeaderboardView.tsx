@@ -1,6 +1,7 @@
 'use client';
 
 import { useEffect, useMemo, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import {
   ArrowDown,
   ArrowUp,
@@ -165,6 +166,22 @@ function Podium({
   const [first, second, third] = standings;
   const [selectedStanding, setSelectedStanding] = useState<PublicLeaderboardStanding | null>(null);
 
+  useEffect(() => {
+    if (!selectedStanding) return;
+
+    const previousOverflow = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
+    const closeOnEscape = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') setSelectedStanding(null);
+    };
+    document.addEventListener('keydown', closeOnEscape);
+
+    return () => {
+      document.body.style.overflow = previousOverflow;
+      document.removeEventListener('keydown', closeOnEscape);
+    };
+  }, [selectedStanding]);
+
   const cards = [
     {
       standing: second,
@@ -281,14 +298,17 @@ function Podium({
       </div>
 
       {/* Popup Modal for Podium Team Info */}
-      {selectedStanding && (
+      {selectedStanding && typeof document !== 'undefined' &&
+        createPortal(
         <div
-          className="fixed inset-0 z-50 bg-black/80 backdrop-blur-sm overflow-y-auto animate-in fade-in duration-200"
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="podium-dialog-title"
+          className="fixed inset-0 z-[100] grid place-items-center overflow-hidden bg-black/80 p-4 backdrop-blur-sm animate-in fade-in duration-200"
           onClick={() => setSelectedStanding(null)}
         >
-          <div className="flex min-h-full items-center justify-center px-4 py-4 sm:py-6">
             <div
-              className="relative w-full max-w-md rounded-xl border border-white/20 bg-zinc-950 p-6 shadow-2xl shadow-volt-500/10"
+              className="relative max-h-[calc(100vh-2rem)] w-full max-w-md overflow-y-auto overscroll-contain rounded-xl border border-white/20 bg-zinc-950 p-5 shadow-2xl shadow-volt-500/10 sm:p-6"
               onClick={(e) => e.stopPropagation()}
             >
             <div className="flex items-center justify-between border-b border-white/10 pb-4">
@@ -296,14 +316,16 @@ function Podium({
                 <span className="flex h-7 w-7 items-center justify-center rounded bg-volt-500/20 text-volt-400 font-booyah text-sm border border-volt-500/40">
                   #{selectedStanding.rank}
                 </span>
-                <h3 className="font-display text-lg font-black uppercase tracking-wider text-white">
+                <h3 id="podium-dialog-title" className="font-display text-lg font-black uppercase tracking-wider text-white">
                   {selectedStanding.entryName}
                 </h3>
               </div>
               <button
                 type="button"
+                autoFocus
+                aria-label="Close team details"
                 onClick={() => setSelectedStanding(null)}
-                className="flex h-7 w-7 items-center justify-center rounded-lg bg-white/10 text-xs font-black uppercase tracking-wider text-zinc-300 hover:bg-rose-500/20 hover:text-rose-400 transition-colors"
+                className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-white/10 text-xs font-black uppercase tracking-wider text-zinc-300 transition-colors hover:bg-rose-500/20 hover:text-rose-400 focus:outline-none focus-visible:ring-2 focus-visible:ring-volt-400"
               >
                 ✕
               </button>
@@ -354,9 +376,9 @@ function Podium({
               </div>
             </div>
           </div>
-        </div>
-      </div>
-    )}
+        </div>,
+        document.body
+      )}
   </>
 );
 }
