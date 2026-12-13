@@ -74,7 +74,7 @@ const bn: Record<string, string> = {
   'Play payment guideline video': 'পেমেন্ট নির্দেশিকা ভিডিও চালান',
   'Registration backend is currently unavailable or in setup mode.': 'নিবন্ধন ব্যবস্থা এখন বন্ধ বা সেটআপ করা হচ্ছে।',
   'Checking for a saved registration receipt...': 'সংরক্ষিত নিবন্ধনের রসিদ খোঁজা হচ্ছে...',
-  'STEP {step} OF 4': 'ধাপ {step} / ৪', 'Select Mode & Roster': 'মোড ও খেলোয়াড় নির্বাচন',
+  'STEP {step} OF 3': 'ধাপ {step} / ৩', 'Select Mode & Roster': 'মোড ও খেলোয়াড় নির্বাচন',
   'Registration steps': 'নিবন্ধনের ধাপ', 'Complete': 'সম্পন্ন', 'Current step': 'বর্তমান ধাপ',
   'Has errors': 'তথ্যে ভুল আছে', 'Not started': 'শুরু হয়নি',
   'Copy the exact in-game name, including symbols, spaces and capital letters.': 'চিহ্ন, স্পেস ও বড় হাতের অক্ষরসহ গেমের নামটি হুবহু কপি করুন।',

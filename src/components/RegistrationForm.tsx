@@ -185,6 +185,31 @@ export function RegistrationForm({ config }: { config: PublicTournamentConfig })
       return isRegistrationField(field) && registrationStepForField(field) === number;
     });
 
+  const availabilityFailureCode = (code: unknown): RegistrationIssue['code'] => {
+    if (code === 'NOT_CONFIGURED' || code === 'INVALID_URL') {
+      return 'AVAILABILITY_SETUP_REQUIRED';
+    }
+    if (
+      typeof code === 'string' &&
+      [
+        'UNKNOWN_ACTION',
+        'DEPLOYMENT_NOT_FOUND',
+        'ACCESS_DENIED',
+        'SECRET_MISMATCH',
+        'UPSTREAM_ERROR',
+        'TIMEOUT',
+        'NETWORK_ERROR',
+        'NON_JSON_RESPONSE',
+        'INVALID_RESPONSE',
+        'UNEXPECTED_REDIRECT',
+        'TOO_MANY_REDIRECTS',
+      ].includes(code)
+    ) {
+      return 'AVAILABILITY_UNAVAILABLE';
+    }
+    return 'CHECK_FAILED';
+  };
+
   useEffect(() => {
     try {
       const savedReceipt = sessionStorage.getItem(REGISTRATION_RECEIPT_STORAGE_KEY);
@@ -495,11 +520,7 @@ export function RegistrationForm({ config }: { config: PublicTournamentConfig })
                 Boolean(item && typeof item === 'object' && 'field' in item && 'code' in item)
             );
             if (!serverIssue || !isRegistrationField(serverIssue.field)) {
-              const code =
-                result.code === 'UNKNOWN_ACTION' || result.code === 'NOT_CONFIGURED'
-                  ? 'AVAILABILITY_UNAVAILABLE'
-                  : 'CHECK_FAILED';
-              setError(code);
+              setError(availabilityFailureCode(result.code));
               finish({ available: false });
               return;
             }
@@ -774,7 +795,7 @@ export function RegistrationForm({ config }: { config: PublicTournamentConfig })
     >
       {step !== 4 && (
         <nav aria-label={t('Registration steps')} className="mb-5">
-          <ol className="grid grid-cols-3 gap-2">
+          <ol className="flex items-start">
             {registrationSteps.map(({ number, label }) => {
               const hasErrors = stepHasErrors(number);
               const complete = number < step && !hasErrors;
@@ -787,27 +808,45 @@ export function RegistrationForm({ config }: { config: PublicTournamentConfig })
                     ? t('Current step')
                     : t('Not started');
               return (
-                <li key={number}>
+                <li key={number} className="relative min-w-0 flex-1">
+                  {number < registrationSteps.length && (
+                    <span
+                      aria-hidden="true"
+                      className={`absolute left-1/2 right-[-50%] top-4 h-px ${
+                        complete ? 'bg-emerald-500/70' : 'bg-slate-700'
+                      }`}
+                    />
+                  )}
                   <button
                     type="button"
                     aria-current={current ? 'step' : undefined}
                     aria-label={`${label}: ${stateLabel}`}
                     onClick={() => number < step && setStep(number)}
                     disabled={number >= step}
-                    className={`flex min-h-11 w-full items-center gap-2 rounded border px-2.5 py-2 text-left text-xs sm:text-sm ${
+                    className={`relative z-10 flex min-h-16 w-full min-w-0 flex-col items-center gap-2 px-1 text-center text-[10px] leading-tight focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-volt-400 sm:text-xs ${
                       hasErrors
-                        ? 'border-rose-500/70 text-rose-200'
+                        ? 'text-rose-200'
                         : current
-                          ? 'border-volt-400 text-white'
+                          ? 'text-white'
                           : complete
-                            ? 'border-emerald-500/50 text-emerald-200'
-                            : 'border-slate-700 text-slate-400'
-                    } disabled:cursor-default disabled:opacity-100`}
+                            ? 'text-emerald-200'
+                            : 'text-slate-400'
+                    } disabled:cursor-default`}
                   >
-                    <span className="grid h-6 w-6 shrink-0 place-items-center rounded-full border border-current text-xs font-bold">
+                    <span
+                      className={`grid h-8 w-8 shrink-0 place-items-center rounded-full border bg-arena-900 text-xs font-bold ${
+                        hasErrors
+                          ? 'border-rose-500 text-rose-200'
+                          : current
+                            ? 'border-volt-400 bg-volt-500/20 text-white'
+                            : complete
+                              ? 'border-emerald-500 text-emerald-200'
+                              : 'border-slate-700 text-slate-400'
+                      }`}
+                    >
                       {hasErrors ? '!' : complete ? '✓' : number}
                     </span>
-                    <span className="min-w-0 break-words">{label}</span>
+                    <span className="max-w-full break-words">{label}</span>
                   </button>
                 </li>
               );
@@ -815,17 +854,16 @@ export function RegistrationForm({ config }: { config: PublicTournamentConfig })
           </ol>
         </nav>
       )}
-      {!isPaymentStep && (
+      {step < 3 && (
         <>
           <div className="flex items-center justify-between border-b border-zinc-800 pb-4">
             <div>
               <span className="text-xs font-mono font-bold uppercase tracking-widest text-volt-400">
-                {t('STEP {step} OF 4', { step })}
+                {t('STEP {step} OF 3', { step })}
               </span>
               <h2 className="font-display text-2xl sm:text-3xl uppercase font-bold text-white">
                 {step === 1 && t('Select Mode & Roster')}
                 {step === 2 && t('Review Team Details')}
-                {step === 4 && t('Registration Submitted')}
               </h2>
             </div>
             <div className="text-right">
@@ -1107,7 +1145,8 @@ export function RegistrationForm({ config }: { config: PublicTournamentConfig })
             <button
               type="button"
               onClick={handleReviewRoster}
-              className="inline-flex min-h-11 items-center gap-2 rounded bg-volt-500 px-6 py-2.5 font-display font-bold uppercase tracking-wider text-white transition-colors hover:bg-volt-400"
+              disabled={checkingRegistration}
+              className="inline-flex min-h-11 items-center gap-2 rounded bg-volt-500 px-6 py-2.5 font-display font-bold uppercase tracking-wider text-white transition-colors hover:bg-volt-400 disabled:cursor-wait disabled:opacity-70"
             >
               {checkingRegistration ? t('Checking Registration...') : t('Review Roster')}
               <ArrowRight className="w-4 h-4" />
@@ -1118,20 +1157,20 @@ export function RegistrationForm({ config }: { config: PublicTournamentConfig })
 
       {step === 2 && (
         <div className="space-y-5">
-          <div className="bg-arena-950 border border-zinc-800 rounded p-4 space-y-3 text-sm">
-            <div className="flex justify-between">
+          <div className="space-y-3 rounded border border-zinc-800 bg-arena-950 p-4 text-sm">
+            <div className="flex min-w-0 items-start justify-between gap-3">
               <span className="text-zinc-400">{t('Mode:')}</span>
-              <span className="font-bold text-volt-400">{mode}</span>
+              <span className="break-words text-right font-bold text-volt-400">{mode}</span>
             </div>
             {mode !== 'SOLO' && (
-              <div className="flex justify-between">
+              <div className="flex min-w-0 items-start justify-between gap-3">
                 <span className="text-zinc-400">{t('Team Name:')}</span>
-                <span className="font-semibold text-white">{teamName || '—'}</span>
+                <span className="min-w-0 break-words text-right font-semibold text-white">{teamName || '—'}</span>
               </div>
             )}
-            <div className="flex justify-between">
+            <div className="flex min-w-0 items-start justify-between gap-3">
               <span className="text-zinc-400">{t('Captain & Phone:')}</span>
-              <span className="font-semibold text-white">
+              <span className="min-w-0 break-words text-right font-semibold text-white">
                 {leaderName} ({normalizeBdPhone(leaderPhone) || leaderPhone})
               </span>
             </div>
@@ -1139,15 +1178,15 @@ export function RegistrationForm({ config }: { config: PublicTournamentConfig })
               <div className="text-xs uppercase text-zinc-400 mb-1.5">{t('Players')}</div>
               <ul className="space-y-1">
                 {activePlayers.map((p, i) => (
-                  <li key={i} className="flex justify-between text-zinc-200">
-                    <span>{i + 1}. {p.name || t('Missing IGN')}</span>
-                    <span className="font-mono text-xs text-zinc-400">UID: {p.uid || t('Missing')}</span>
+                  <li key={i} className="flex min-w-0 flex-col gap-1 text-zinc-200 sm:flex-row sm:items-start sm:justify-between">
+                    <span className="min-w-0 break-words">{i + 1}. {p.name || t('Missing IGN')}</span>
+                    <span className="break-all font-mono text-xs text-zinc-400">UID: {p.uid || t('Missing')}</span>
                   </li>
                 ))}
                 {(subName.trim() || subUid.trim()) && (
-                  <li className="flex justify-between text-zinc-300 pt-1 border-t border-zinc-800/70">
-                    <span>{t('Substitute:')} {subName}</span>
-                    <span className="font-mono text-xs text-zinc-400">UID: {subUid}</span>
+                  <li className="flex min-w-0 flex-col gap-1 border-t border-zinc-800/70 pt-1 text-zinc-300 sm:flex-row sm:items-start sm:justify-between">
+                    <span className="min-w-0 break-words">{t('Substitute:')} {subName}</span>
+                    <span className="break-all font-mono text-xs text-zinc-400">UID: {subUid}</span>
                   </li>
                 )}
               </ul>

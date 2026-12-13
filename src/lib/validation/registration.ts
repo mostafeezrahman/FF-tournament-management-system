@@ -50,6 +50,7 @@ export type RegistrationIssueCode =
   | 'AMOUNT_MISMATCH'
   | 'CHECK_FAILED'
   | 'AVAILABILITY_UNAVAILABLE'
+  | 'AVAILABILITY_SETUP_REQUIRED'
   | 'SUBMIT_RETRY';
 
 export interface RegistrationIssue {
@@ -203,8 +204,12 @@ const validationMessages: Record<RegistrationIssueCode, Record<Locale, string>> 
     bn: 'নিবন্ধনের স্লট যাচাই করা যায়নি। ইন্টারনেট সংযোগ দেখে আবার চেষ্টা করুন।',
   },
   AVAILABILITY_UNAVAILABLE: {
-    en: 'Registration checks are temporarily unavailable. Please try again later or contact the organizer.',
-    bn: 'নিবন্ধন যাচাই সাময়িকভাবে বন্ধ। পরে আবার চেষ্টা করুন অথবা আয়োজকের সঙ্গে যোগাযোগ করুন।',
+    en: 'The tournament registration service is unavailable or its deployment needs attention. Please try again later or contact the organizer.',
+    bn: 'নিবন্ধন সেবা বন্ধ বা সেটআপে সমস্যা আছে। পরে আবার চেষ্টা করুন অথবা আয়োজকের সঙ্গে যোগাযোগ করুন।',
+  },
+  AVAILABILITY_SETUP_REQUIRED: {
+    en: 'Registration availability checks are not configured correctly. Please contact the organizer.',
+    bn: 'নিবন্ধনের স্লট যাচাই সঠিকভাবে সেটআপ করা নেই। আয়োজকের সঙ্গে যোগাযোগ করুন।',
   },
   SUBMIT_RETRY: {
     en: 'We could not reach the registration service. Your entries are saved; check your connection and try again.',
