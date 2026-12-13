@@ -352,14 +352,13 @@
 }
 
 .drawer {
-  position: absolute;
+  position: fixed;
   top: 0;
   right: 0;
+  bottom: 0;
   display: flex;
   flex-direction: column;
   width: min(86vw, 340px);
-  height: 100%;
-  height: 100dvh;
   box-sizing: border-box;
   padding: max(18px, env(safe-area-inset-top)) 18px max(16px, env(safe-area-inset-bottom));
   overflow-y: auto;
