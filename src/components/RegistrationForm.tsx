@@ -1,6 +1,7 @@
 'use client';
 
 import { useEffect, useRef, useState } from 'react';
+import { useRouter } from 'next/navigation';
 import { CheckCircle2, Copy, FileDown, AlertTriangle, ArrowRight, ArrowLeft, Users, WalletCards, Clock3, CircleAlert } from 'lucide-react';
 import { GameMode, PaymentMethod, PlayerEntry, PublicTournamentConfig } from '@/lib/types';
 import { normalizeBdPhone } from '@/lib/validation';
@@ -135,6 +136,7 @@ function InlineFieldError({ id, message }: { id: string; message?: string }) {
 
 export function RegistrationForm({ config }: { config: PublicTournamentConfig }) {
   const { locale } = usePublicLocale();
+  const router = useRouter();
   const t = (text: string, values?: Record<string, string | number>) => translate(locale, text, values);
   const defaultMode =
     config.enabledModes.find(
@@ -696,6 +698,10 @@ export function RegistrationForm({ config }: { config: PublicTournamentConfig })
       });
       const result = await response.json();
       if (!response.ok || !result.ok) {
+        if (response.status === 401) {
+          router.push('/signin?message=signin-required&next=%2Fregister');
+          return;
+        }
         const serverErrors = Array.isArray(result.errors) ? result.errors : [];
         const mappedIssues: RegistrationIssue[] = serverErrors.flatMap((item: unknown) => {
           if (

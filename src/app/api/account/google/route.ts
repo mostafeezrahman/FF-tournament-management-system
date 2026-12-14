@@ -10,6 +10,7 @@ import type { JsonWebKey as CryptoJsonWebKey } from 'node:crypto';
 import { NextRequest, NextResponse } from 'next/server';
 import { callAppsScript, signSessionCookie, verifyAndExtractSessionCookie } from '@/lib/appsScript';
 import { ACCOUNT_COOKIE_NAME, ACCOUNT_SESSION_SECONDS } from '@/lib/account/server';
+import { safeAccountReturnPath } from '@/lib/account/returnTo';
 
 export const runtime = 'nodejs';
 
@@ -180,7 +181,8 @@ async function beginGoogleSignIn(request: NextRequest): Promise<NextResponse> {
   const nonce = randomBytes(32).toString('hex');
   const verifier = randomBytes(32).toString('base64url');
   const challenge = createHash('sha256').update(verifier).digest('base64url');
-  const statePayload = Buffer.from(JSON.stringify({ state, nonce, verifier })).toString('base64url');
+  const returnTo = safeAccountReturnPath(request.nextUrl.searchParams.get('next'));
+  const statePayload = Buffer.from(JSON.stringify({ state, nonce, verifier, returnTo })).toString('base64url');
   const authorization = new URL('https://accounts.google.com/o/oauth2/v2/auth');
   authorization.searchParams.set('client_id', clientId);
   authorization.searchParams.set('redirect_uri', urls.redirectUri);
@@ -263,7 +265,10 @@ async function finishGoogleSignIn(request: NextRequest): Promise<NextResponse> {
       { clientIp: clientIp(request) },
     );
     if (!session.ok || !session.data) return response;
-    const success = NextResponse.redirect(new URL('/profile', urls.appBaseUrl));
+    const returnTo = safeAccountReturnPath(
+      typeof statePayload.returnTo === 'string' ? statePayload.returnTo : null,
+    );
+    const success = NextResponse.redirect(new URL(returnTo, urls.appBaseUrl));
     clearStateCookie(success);
     success.cookies.set(ACCOUNT_COOKIE_NAME, signSessionCookie(sessionToken), {
       httpOnly: true,

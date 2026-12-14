@@ -1,5 +1,8 @@
 import { cookies } from 'next/headers';
+import Link from 'next/link';
+import { callAppsScript } from '@/lib/appsScript';
 import { isBackendConfigured } from '@/lib/appsScript';
+import { getAccountTokenFromCookies } from '@/lib/account/server';
 import { getPublicConfigResponse } from '@/lib/publicConfig';
 import { normalizeTournamentName } from '@/lib/types';
 import { Navbar } from '@/components/Navbar';
@@ -13,7 +16,15 @@ export const dynamic = 'force-dynamic';
 export default async function RegisterPage() {
   const locale: Locale = (await cookies()).get('bbc-language')?.value === 'bn' ? 'bn' : 'en';
   const configured = isBackendConfigured();
-  const res = configured ? await getPublicConfigResponse() : null;
+  const accountToken = await getAccountTokenFromCookies();
+  const [res, accountSession] = await Promise.all([
+    configured ? getPublicConfigResponse() : Promise.resolve(null),
+    configured && accountToken
+      ? callAppsScript<{ session: unknown | null }>('account.getSession', {}, { sessionToken: accountToken })
+      : Promise.resolve(null),
+  ]);
+  const signedIn = Boolean(accountSession?.ok && accountSession.data?.session);
+  const accountCheckFailed = Boolean(accountToken && accountSession && !accountSession.ok);
 
   return (
     <>
@@ -47,7 +58,34 @@ export default async function RegisterPage() {
         ) : (
           <>
             <PaymentGuidelineVideo />
-            <RegistrationForm config={res.data} />
+            {accountCheckFailed ? (
+              <div role="alert" className="space-y-3 rounded-lg border border-rose-700/50 bg-arena-900 p-6 text-left text-sm leading-relaxed text-zinc-300">
+                <h2 className="font-display text-xl font-bold uppercase text-white">
+                  {translate(locale, 'Unable to verify your account')}
+                </h2>
+                <p>{translate(locale, 'Please try again shortly, or sign in again to continue.')}</p>
+                <Link href="/signin?next=%2Fregister" className="inline-flex rounded border border-volt-400 bg-volt-500/15 px-4 py-2 font-semibold text-white hover:bg-volt-500/25">
+                  {translate(locale, 'Sign in')}
+                </Link>
+              </div>
+            ) : signedIn ? (
+              <RegistrationForm config={res.data} />
+            ) : (
+              <div role="status" className="space-y-3 rounded-lg border border-amber-700/50 bg-arena-900 p-6 text-left text-sm leading-relaxed text-zinc-300">
+                <h2 className="font-display text-xl font-bold uppercase text-white">
+                  {translate(locale, 'Sign in required')}
+                </h2>
+                <p>{translate(locale, 'Sign in or create an account before registering.')}</p>
+                <div className="flex flex-wrap gap-3">
+                  <Link href="/signin?next=%2Fregister" className="rounded border border-volt-400 bg-volt-500/15 px-4 py-2 font-semibold text-white hover:bg-volt-500/25">
+                    {translate(locale, 'Sign in')}
+                  </Link>
+                  <Link href="/signup?next=%2Fregister" className="rounded border border-slate-600 px-4 py-2 font-semibold text-zinc-200 hover:border-slate-400">
+                    {translate(locale, 'Sign up')}
+                  </Link>
+                </div>
+              </div>
+            )}
           </>
         )}
 

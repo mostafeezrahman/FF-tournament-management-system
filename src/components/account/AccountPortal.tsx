@@ -10,6 +10,7 @@ import {
 import { useCallback, useEffect, useState, type FormEvent, type ReactNode } from 'react';
 import { Navbar } from '@/components/Navbar';
 import { usePublicLocale } from '@/components/PublicLocaleProvider';
+import { safeAccountReturnPath } from '@/lib/account/returnTo';
 import {
   changePassword, deleteAccount, deleteTeam, getProfile, getSession,
   listRegistrations, listSessions, listTeams, saveProfile, saveTeam,
@@ -79,6 +80,8 @@ export function AccountPortal({ page }: { page: AccountPageKey }) {
   const [registrations, setRegistrations] = useState<AccountRegistration[]>([]);
   const [deviceSessions, setDeviceSessions] = useState<AccountDeviceSession[]>([]);
   const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState(false);
+  const [loadAttempt, setLoadAttempt] = useState(0);
   const [saving, setSaving] = useState(false);
   const [toast, setToast] = useState('');
   const [formError, setFormError] = useState('');
@@ -109,51 +112,68 @@ export function AccountPortal({ page }: { page: AccountPageKey }) {
   const warningRegistrations = registrations.filter(({ registrationStatus, paymentStatus }) =>
     ['ACTIVE', 'WAITLISTED'].includes(registrationStatus) || paymentStatus === 'APPROVED',
   );
-  const loadAccount = useCallback(async (activeSession: AccountSession) => {
+  const loadAccount = useCallback(async () => {
+    const needsProfile = ['profile', 'team', 'settings'].includes(page);
+    const needsTeams = page === 'team' || page === 'tournaments';
+    const needsRegistrations = page === 'tournaments' || page === 'settings';
+    const needsSessions = page === 'settings';
     const [nextProfile, nextTeams, nextRegistrations, nextSessions] = await Promise.all([
-      getProfile(), listTeams(), listRegistrations(), listSessions(),
+      needsProfile ? getProfile() : Promise.resolve(null),
+      needsTeams ? listTeams() : Promise.resolve(null),
+      needsRegistrations ? listRegistrations() : Promise.resolve(null),
+      needsSessions ? listSessions() : Promise.resolve(null),
     ]);
-    setSession(activeSession);
-    setProfile(nextProfile);
-    setProfileForm({
-      fullName: nextProfile.fullName,
-      phone: nextProfile.phone,
-      ign: nextProfile.ign,
-      uid: nextProfile.uid,
-    });
-    setTeams(nextTeams);
-    setRegistrations(nextRegistrations);
-    setDeviceSessions(nextSessions);
-  }, []);
+    return { nextProfile, nextTeams, nextRegistrations, nextSessions };
+  }, [page]);
 
   useEffect(() => {
     let active = true;
-    void getSession().then(async (current) => {
+    if (isPublicPage) {
+      setLoading(false);
+      setLoadError(false);
+      return () => { active = false; };
+    }
+    setLoading(true);
+    setLoadError(false);
+    void Promise.allSettled([getSession(), loadAccount()]).then(([sessionResult, accountResult]) => {
       if (!active) return;
+      if (sessionResult.status === 'rejected') {
+        setLoadError(true);
+        setLoading(false);
+        return;
+      }
+      const current = sessionResult.value;
       if (!current) {
         setSession(null);
         setLoading(false);
-        if (!isPublicPage) {
-          window.sessionStorage.setItem('bbc-account-signin-message', 'An account is needed to continue.');
-          router.replace('/signin?message=signin-required');
-        }
+        const returnTo = safeAccountReturnPath(`${window.location.pathname}${window.location.search}`);
+        window.sessionStorage.setItem('bbc-account-signin-message', 'An account is needed to continue.');
+        router.replace(`/signin?message=signin-required&next=${encodeURIComponent(returnTo)}`);
         return;
       }
-      try {
-        await loadAccount(current);
-      } catch {
-        if (active) setToast(t('Unable to save. Please try again.'));
-      } finally {
-        if (active) setLoading(false);
-      }
-    }).catch(() => {
-      if (active) {
-        setToast(t('Unable to save. Please try again.'));
+      setSession(current);
+      if (accountResult.status === 'rejected') {
+        setLoadError(true);
         setLoading(false);
+        return;
       }
+      const { nextProfile, nextTeams, nextRegistrations, nextSessions } = accountResult.value;
+      if (nextProfile) {
+        setProfile(nextProfile);
+        setProfileForm({
+          fullName: nextProfile.fullName,
+          phone: nextProfile.phone,
+          ign: nextProfile.ign,
+          uid: nextProfile.uid,
+        });
+      }
+      if (nextTeams) setTeams(nextTeams);
+      if (nextRegistrations) setRegistrations(nextRegistrations);
+      if (nextSessions) setDeviceSessions(nextSessions);
+      setLoading(false);
     });
     return () => { active = false; };
-  }, [isPublicPage, page, router, loadAccount, t]);
+  }, [isPublicPage, page, router, loadAccount, loadAttempt]);
 
   useEffect(() => {
     if (isPublicPage) return;
@@ -272,11 +292,11 @@ export function AccountPortal({ page }: { page: AccountPageKey }) {
   };
 
   const finishSignIn = async (nextSession: AccountSession) => {
-    await loadAccount(nextSession);
     window.dispatchEvent(new Event('bbc-account-session'));
     setToast(t(page === 'signup' ? 'Your account was created.' : 'Welcome, {name}', { name: nextSession.fullName.split(/\s+/)[0] }));
     setModal(null);
-    router.push('/profile');
+    const returnTo = safeAccountReturnPath(new URLSearchParams(window.location.search).get('next'));
+    router.push(returnTo);
   };
 
   const sendPasswordReset = async () => {
@@ -327,6 +347,7 @@ export function AccountPortal({ page }: { page: AccountPageKey }) {
       const saved = await saveProfile(profileForm);
       setProfile(saved);
       setProfileForm({ fullName: saved.fullName, phone: saved.phone, ign: saved.ign, uid: saved.uid });
+      window.dispatchEvent(new Event('bbc-account-session'));
       setToast(t('Your profile was saved.'));
     } catch {
       setFormError(t('Unable to save. Please try again.'));
@@ -625,7 +646,12 @@ export function AccountPortal({ page }: { page: AccountPageKey }) {
           type="button"
           className={styles.googleButton}
           disabled={saving}
-          onClick={() => window.location.assign(new URL('/api/account/google', window.location.origin).href)}
+          onClick={() => {
+            const returnTo = safeAccountReturnPath(new URLSearchParams(window.location.search).get('next'));
+            const destination = new URL('/api/account/google', window.location.origin);
+            if (returnTo !== '/profile') destination.searchParams.set('next', returnTo);
+            window.location.assign(destination.href);
+          }}
         >
           <span className={styles.googleG} aria-hidden="true">G</span>
           {t('Continue with Google')}
@@ -645,7 +671,9 @@ export function AccountPortal({ page }: { page: AccountPageKey }) {
         </form>
         <p className={styles.authSwitch}>
           {t(page === 'signup' ? 'Already have an account?' : 'No account yet?')}{' '}
-          <Link href={page === 'signup' ? '/signin' : '/signup'}>{t(page === 'signup' ? 'Sign in' : 'Sign up')}</Link>
+          <Link href={`${page === 'signup' ? '/signin' : '/signup'}?next=${encodeURIComponent(safeAccountReturnPath(new URLSearchParams(window.location.search).get('next')))}`}>
+            {t(page === 'signup' ? 'Sign in' : 'Sign up')}
+          </Link>
         </p>
       </section>
     </main>
@@ -662,7 +690,11 @@ export function AccountPortal({ page }: { page: AccountPageKey }) {
               setProfileForm((current) => ({ ...current, fullName: value }));
               setProfileErrors((current) => ({ ...current, fullName: validateFullName(value) }));
             }, profileErrors.fullName, { autoComplete: 'name' })}
-            {field('Email address', profile?.email ?? '', () => undefined, '', { type: 'email', readOnly: true })}
+            {field('Email address', profile?.email ?? '', () => undefined, '', {
+              type: 'email',
+              readOnly: true,
+              hint: 'Email cannot be changed here.',
+            })}
             {field('Nagad / bKash phone', profileForm.phone, (value) => {
               setProfileForm((current) => ({ ...current, phone: value }));
               setProfileErrors((current) => ({ ...current, phone: validatePhone(value) }));
@@ -860,7 +892,16 @@ export function AccountPortal({ page }: { page: AccountPageKey }) {
       <Navbar tournamentName="Baliadangi BOOYAH Community" locale={locale} />
       {isPublicPage ? authPage() : (
         <main className={styles.accountMain}>
-          {loading ? <div className={styles.loadingPanel} role="status"><span className={styles.spinner} />{t('Loading...')}</div> : session ? accountLayout(content) : null}
+          {loading ? (
+            <div className={styles.loadingPanel} role="status"><span className={styles.spinner} />{t('Loading...')}</div>
+          ) : loadError ? (
+            <div className={styles.loadingPanel} role="alert">
+              <p>{t('Unable to load account details. Please try again.')}</p>
+              <button type="button" className={styles.secondaryButton} onClick={() => setLoadAttempt((attempt) => attempt + 1)}>
+                {t('Retry')}
+              </button>
+            </div>
+          ) : session ? accountLayout(content) : null}
         </main>
       )}
       {toast && <div className={styles.toast} role="status" aria-live="polite">{toast}</div>}

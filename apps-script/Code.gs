@@ -1489,6 +1489,10 @@ function registrationFailures_(issues) {
 }
 
 function handlePublicRegister_(payload, clientIp, accountToken) {
+  const accountSession = accountToken ? accountSessionRecord_(accountToken, true) : null;
+  if (!accountSession) {
+    return { ok: false, code: 'AUTH_REQUIRED', error: 'An account is needed to continue.' };
+  }
   checkRateLimit_('reg_' + clientIp, 10, 600);
 
   const lock = LockService.getScriptLock();
@@ -1699,7 +1703,6 @@ function handlePublicRegister_(payload, clientIp, accountToken) {
     const teamCodeHash = sha256Hex_(rawTeamCode);
     const now = new Date().toISOString();
     ensureAccountRegistrationColumn_(regSheet);
-    const accountSession = accountToken ? accountSessionRecord_(accountToken, false) : null;
 
     const teamCodeColumn = HEADERS[SHEET_NAMES.REGISTRATIONS].length - 1;
     const teamCodeHeader = regSheet.getRange(1, teamCodeColumn);

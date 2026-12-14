@@ -33,6 +33,32 @@ function isRegistrationSubmission(value: unknown): value is RegistrationSubmissi
 }
 
 export async function POST(req: NextRequest) {
+  const accountToken = await getAccountTokenFromCookies();
+  if (!accountToken) {
+    return NextResponse.json(
+      { ok: false, code: 'AUTH_REQUIRED', error: 'An account is needed to continue.' },
+      { status: 401, headers: { 'Cache-Control': 'no-store' } },
+    );
+  }
+
+  const accountSession = await callAppsScript<{ session: unknown | null }>(
+    'account.getSession',
+    {},
+    { sessionToken: accountToken },
+  );
+  if (!accountSession.ok) {
+    return NextResponse.json(
+      { ok: false, error: accountSession.error || 'Unable to verify your account.' },
+      { status: 502, headers: { 'Cache-Control': 'no-store' } },
+    );
+  }
+  if (!accountSession.data?.session) {
+    return NextResponse.json(
+      { ok: false, code: 'AUTH_REQUIRED', error: 'An account is needed to continue.' },
+      { status: 401, headers: { 'Cache-Control': 'no-store' } },
+    );
+  }
+
   const rawBody: unknown = await req.json().catch(() => null);
   if (!isRegistrationSubmission(rawBody)) {
     return NextResponse.json({ ok: false, error: 'Malformed registration request.' }, { status: 400 });
@@ -51,12 +77,10 @@ export async function POST(req: NextRequest) {
   }
 
   const clientIp = req.headers.get('x-forwarded-for')?.split(',')[0]?.trim() || 'unknown';
-  const accountToken = await getAccountTokenFromCookies();
   const result = await callAppsScript('public.register', body as unknown as Record<string, unknown>, {
-    clientIp,
-    sessionToken: accountToken || undefined,
+    clientIp, sessionToken: accountToken,
   });
 
-  const status = result.ok ? 200 : result.errors?.length ? 400 : 502;
+  const status = result.ok ? 200 : result.code === 'AUTH_REQUIRED' ? 401 : result.errors?.length ? 400 : 502;
   return NextResponse.json(result, { status });
 }

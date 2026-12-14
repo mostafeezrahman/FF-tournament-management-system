@@ -366,6 +366,13 @@ async function parseAppsScriptResponse<T>(
 
   const result = parsed as AppsScriptResponse<T>;
   if (!result.ok) {
+    if (result.code === 'AUTH_REQUIRED') {
+      return {
+        ...result,
+        error: result.error || 'An account is needed to continue.',
+        code: 'AUTH_REQUIRED',
+      };
+    }
     const mapped = mapUpstreamError(typeof result.error === 'string' ? result.error : '', action);
     logUpstreamFailure(action, response.status, finalUrl, mapped.message, result.error);
     return {

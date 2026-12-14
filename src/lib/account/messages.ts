@@ -42,6 +42,8 @@ const copy: Record<string, [string, string]> = {
   'Leader UID': ['Leader UID', 'দলনেতার UID'],
   'Leader: you': ['Leader: you', 'দলনেতা: আপনি'],
   'Loading...': ['Loading...', 'লোড হচ্ছে...'],
+  'Unable to load account details. Please try again.': ['Unable to load account details. Please try again.', 'অ্যাকাউন্টের তথ্য লোড করা যায়নি। আবার চেষ্টা করুন।'],
+  'Retry': ['Retry', 'আবার চেষ্টা করুন'],
   'Matches': ['Matches', 'মিলেছে'],
   'My Profile': ['My Profile', 'আমার প্রোফাইল'],
   'My Team': ['My Team', 'আমার দল'],

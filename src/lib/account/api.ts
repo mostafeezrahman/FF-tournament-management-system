@@ -84,6 +84,8 @@ export interface AccountSnapshot {
   sessions: AccountDeviceSession[];
 }
 
+let sessionRequest: Promise<AccountSession | null> | null = null;
+
 async function request<T>(action: string, payload: Record<string, unknown> = {}): Promise<T> {
   const response = await fetch('/api/account', {
     method: 'POST',
@@ -99,9 +101,15 @@ async function request<T>(action: string, payload: Record<string, unknown> = {})
   return result.data as T;
 }
 
-export async function getSession(): Promise<AccountSession | null> {
-  const result = await request<{ session: AccountSession | null }>('getSession');
-  return result.session;
+export function getSession(): Promise<AccountSession | null> {
+  if (!sessionRequest) {
+    sessionRequest = request<{ session: AccountSession | null }>('getSession')
+      .then((result) => result.session)
+      .finally(() => {
+        sessionRequest = null;
+      });
+  }
+  return sessionRequest;
 }
 
 export async function signUpWithEmail(
