@@ -107,50 +107,54 @@ if (url.hostname === 'script.google.com') {
 url.pathname = pathname;
 console.log(`Endpoint: ${maskEndpoint(url)}`);
 
-const requestBody = JSON.stringify({
-  action: 'public.getConfig',
-  internalSecret,
-  sessionToken: '',
-  clientIp: 'check-backend',
-  payload: {},
-});
-
-let currentUrl = url;
-let method = 'POST';
-let response;
-
-for (let redirects = 0; redirects <= 3; redirects++) {
-  response = await fetch(currentUrl, {
-    method,
-    headers:
-      method === 'POST'
-        ? { 'Content-Type': 'application/json', Accept: 'application/json' }
-        : { Accept: 'application/json' },
-    body: method === 'POST' ? requestBody : undefined,
-    redirect: 'manual',
-    signal: AbortSignal.timeout(30_000),
+async function sendAction(action) {
+  let currentUrl = url;
+  let method = 'POST';
+  let response;
+  const requestBody = JSON.stringify({
+    action,
+    internalSecret,
+    sessionToken: '',
+    clientIp: 'check-backend',
+    payload: {},
   });
 
-  if (response.status >= 300 && response.status < 400) {
-    const location = response.headers.get('location');
-    if (!location) break;
+  for (let redirects = 0; redirects <= 3; redirects++) {
+    response = await fetch(currentUrl, {
+      method,
+      headers:
+        method === 'POST'
+          ? { 'Content-Type': 'application/json', Accept: 'application/json' }
+          : { Accept: 'application/json' },
+      body: method === 'POST' ? requestBody : undefined,
+      redirect: 'manual',
+      signal: AbortSignal.timeout(30_000),
+    });
 
-    const nextUrl = new URL(location, currentUrl);
-    console.log(`HTTP ${response.status} -> ${maskEndpoint(nextUrl)}`);
+    if (response.status >= 300 && response.status < 400) {
+      const location = response.headers.get('location');
+      if (!location) break;
 
-    if (nextUrl.hostname === 'accounts.google.com') {
-      fail('Apps Script redirected to Google sign-in. Set Web App access to "Anyone".');
+      const nextUrl = new URL(location, currentUrl);
+      console.log(`HTTP ${response.status} -> ${maskEndpoint(nextUrl)}`);
+
+      if (nextUrl.hostname === 'accounts.google.com') {
+        fail('Apps Script redirected to Google sign-in. Set Web App access to "Anyone".');
+      }
+
+      if (response.status === 303 || response.status === 301 || response.status === 302) {
+        method = 'GET';
+      }
+      currentUrl = nextUrl;
+      continue;
     }
 
-    if (response.status === 303 || response.status === 301 || response.status === 302) {
-      method = 'GET';
-    }
-    currentUrl = nextUrl;
-    continue;
+    break;
   }
-
-  break;
+  return response;
 }
+
+const response = await sendAction('public.getConfig');
 
 if (!response) fail('No response received from the Apps Script deployment.');
 
@@ -190,3 +194,21 @@ console.log('OK: backend is reachable, authenticated, and returned public.getCon
 console.log(
   `Tournament: ${payload.data?.tournamentName || '(unnamed)'}; registration: ${payload.data?.registrationStatus || 'unknown'}`
 );
+
+const accountResponse = await sendAction('account.getSession');
+let accountPayload;
+try {
+  accountPayload = await accountResponse.json();
+} catch {
+  fail('Player account API returned a non-JSON response.');
+}
+if (!accountPayload || accountPayload.ok !== true || accountPayload.data?.session !== null) {
+  console.error('FAIL: player account API is missing or returned an unexpected response.');
+  if (/unknown action/i.test(String(accountPayload?.error || ''))) {
+    console.error('Hint: deploy the current apps-script/Code.gs to the existing Web App deployment.');
+  } else if (accountPayload?.error) {
+    console.error(`Backend response: ${String(accountPayload.error).slice(0, 240)}`);
+  }
+  process.exit(1);
+}
+console.log('OK: player account API is deployed and unauthenticated session lookup returns null.');

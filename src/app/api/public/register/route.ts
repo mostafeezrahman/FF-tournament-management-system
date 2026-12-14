@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { callAppsScript } from '@/lib/appsScript';
+import { getAccountTokenFromCookies } from '@/lib/account/server';
 import type { PlayerEntry } from '@/lib/types';
 import { validateRegistrationPayload } from '@/lib/validation';
 import type { RegistrationSubmission } from '@/lib/validation';
@@ -50,7 +51,11 @@ export async function POST(req: NextRequest) {
   }
 
   const clientIp = req.headers.get('x-forwarded-for')?.split(',')[0]?.trim() || 'unknown';
-  const result = await callAppsScript('public.register', body as unknown as Record<string, unknown>, { clientIp });
+  const accountToken = await getAccountTokenFromCookies();
+  const result = await callAppsScript('public.register', body as unknown as Record<string, unknown>, {
+    clientIp,
+    sessionToken: accountToken || undefined,
+  });
 
   const status = result.ok ? 200 : result.errors?.length ? 400 : 502;
   return NextResponse.json(result, { status });

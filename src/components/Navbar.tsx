@@ -4,10 +4,12 @@ import Image from 'next/image';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import { useEffect, useRef, useState } from 'react';
-import { BookOpen, CalendarClock, ClipboardList, House, Newspaper, ShieldCheck, Trophy } from 'lucide-react';
+import { BookOpen, CalendarClock, ClipboardList, House, Newspaper, Trophy } from 'lucide-react';
 import { translate, type Locale } from '@/lib/i18n';
 import { LanguageSwitcher } from './LanguageSwitcher';
 import { MobileNavigationMenu } from './MobileNavigationMenu';
+import { AccountNavActions } from './account/AccountNavActions';
+import { getSession, type AccountSession } from '@/lib/account/api';
 import styles from './Navbar.module.css';
 
 interface NavbarProps {
@@ -25,7 +27,6 @@ const links = [
   { href: '/leaderboard', label: 'Leaderboard', Icon: Trophy },
   { href: '/rules', label: 'Rulebook', Icon: BookOpen },
   { href: '/register', label: 'Register & Status', Icon: ClipboardList },
-  { href: '/manager/login', label: 'Control Room', Icon: ShieldCheck },
 ] as const;
 
 function getRouteHref(pathname: string) {
@@ -39,6 +40,7 @@ export function Navbar({ tournamentName, eventLogoUrl, overlay = false, locale =
   const activePillRef = useRef<HTMLSpanElement>(null);
   const [compact, setCompact] = useState(false);
   const [sectionActive, setSectionActive] = useState<{ pathname: string; href: string } | null>(null);
+  const [accountSession, setAccountSession] = useState<AccountSession | null>(null);
   const routeHref = getRouteHref(pathname);
   const activeHref = sectionActive?.pathname === pathname ? sectionActive.href : routeHref;
 
@@ -90,6 +92,23 @@ export function Navbar({ tournamentName, eventLogoUrl, overlay = false, locale =
   }, []);
 
   useEffect(() => {
+    let active = true;
+    const refreshSession = () => {
+      void getSession().then((nextSession) => {
+        if (active) setAccountSession(nextSession);
+      });
+    };
+    refreshSession();
+    window.addEventListener('bbc-account-session', refreshSession);
+    window.addEventListener('storage', refreshSession);
+    return () => {
+      active = false;
+      window.removeEventListener('bbc-account-session', refreshSession);
+      window.removeEventListener('storage', refreshSession);
+    };
+  }, []);
+
+  useEffect(() => {
     const nav = navRef.current;
     const pill = activePillRef.current;
     if (!nav || !pill) return;
@@ -116,7 +135,7 @@ export function Navbar({ tournamentName, eventLogoUrl, overlay = false, locale =
   return (
     <header className={`${styles.header} ${overlay ? styles.overlay : ''}`}>
       <div className={styles.frame}>
-        <div className={`${styles.bar} ${compact ? styles.compact : ''}`}>
+        <div className={`${styles.bar} ${compact ? styles.compact : ''} ${accountSession ? styles.accountBarLoggedIn : ''}`}>
           <Link
             href="/"
             aria-label={tournamentName || 'Baliadangi Booyah Community Home'}
@@ -170,21 +189,11 @@ export function Navbar({ tournamentName, eventLogoUrl, overlay = false, locale =
           </nav>
 
           <div className={styles.desktopTools}>
-            <Link
-              href="/manager/login"
-              aria-label={translate(locale, 'Control Room')}
-              aria-current={activeHref === '/manager/login' ? 'page' : undefined}
-              data-active={activeHref === '/manager/login'}
-              className={styles.controlLink}
-              title={translate(locale, 'Control Room')}
-            >
-              <ShieldCheck className={styles.navIcon} aria-hidden="true" />
-              <span className={styles.navLabel}>{translate(locale, 'Control Room')}</span>
-            </Link>
             <LanguageSwitcher />
           </div>
 
           <MobileNavigationMenu locale={locale} activeHref={activeHref} isLive={isLive} />
+          <AccountNavActions />
         </div>
       </div>
     </header>

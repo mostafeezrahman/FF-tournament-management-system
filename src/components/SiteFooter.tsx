@@ -31,7 +31,6 @@ const navigation = [
   { id: '04', label: 'Leaderboard', href: '/leaderboard', step: 3 },
   { id: '05', label: 'Rulebook', href: '/rules', step: 4 },
   { id: '06', label: 'Register & Status', href: '/register', step: 5 },
-  { id: '07', label: 'Organizer Login', href: '/manager/login', step: 6 },
 ] as const;
 
 function getFeeLabel(config: PublicTournamentConfig): string | undefined {

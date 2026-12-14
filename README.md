@@ -1,6 +1,6 @@
 # Free Fire Community Tournament Platform
 
-A complete tournament website for a Free Fire community event: public event page, team registration, payment-claim review, team status lookup, time-locked room credentials, and a private organizer control room.
+A complete tournament website for a Free Fire community event: public event page, player accounts, team registration, payment-claim review, team status lookup, time-locked room credentials, and a private organizer control room.
 
 The website is built with **Next.js 16** (App Router, TypeScript, Tailwind CSS). The backend is a **Google Apps Script Web App** bound to a **private Google Spreadsheet**, which is the single source of truth for every tournament setting, team, payment, room credential, manager account, and audit log entry.
 
@@ -42,6 +42,7 @@ The website is built with **Next.js 16** (App Router, TypeScript, Tailwind CSS).
 30. [Appendix B: Exact Configuration Keys](#appendix-b-exact-configuration-keys)
 31. [Appendix C: HTTP and Error Codes](#appendix-c-http-and-error-codes)
 32. [Documentation Maintenance](#documentation-maintenance)
+33. [Player account backend](#player-account-backend)
 
 ---
 
@@ -67,6 +68,8 @@ As of **12 December 2026**, the following has been verified in the source and pr
 > **Important:** the working Apps Script deployment is authenticated, but it may be running an **older copy** of `apps-script/Code.gs`. After any backend change, paste the latest `Code.gs` into the editor and deploy a **new version of the existing deployment** so the `/exec` URL stays the same. This README documents the source in this repository, which is the intended latest behavior.
 
 > **Source update — 6 December 2026:** `npm run typecheck`, ESLint on the changed files, and `npm run build` pass for the current workspace. The live deployment has not been re-verified after these source changes; deploy the latest `apps-script/Code.gs` before relying on the updated registration states or Bengali event-content fields.
+
+> **Player account backend update — 14 December 2026:** local typecheck, ESLint, and production build pass. The live gateway still serves tournament configuration, but the account probe reports an unknown/missing account action. Deploy the updated `apps-script/Code.gs` as a new version of the existing Web App before enabling player accounts. Google OAuth and reset email also require the deployment variables and Apps Script MailApp authorization in [Player Accounts](./docs/player-accounts.md).
 
 ---
 
@@ -105,7 +108,7 @@ Words in `code font` are exact identifiers: environment variable names, sheet na
 ### What the website deliberately does not do
 
 - It does not process money. bKash/Nagad transfers happen outside the website; the site only records the claim and the organizer's decision.
-- It does not create player accounts or passwords. Players prove ownership with the Team Code plus phone number.
+- Player accounts use server-side email/password authentication and optional Google OAuth, with account data stored in separate private Google Sheets tabs. Registrations submitted while signed in are associated with that account; the existing Team Code plus phone registration/status flow remains available. See [Player Accounts](./docs/player-accounts.md).
 - It does not store full card, bank, or mobile-wallet credentials.
 - It does not expose the Apps Script shared secret or the Google Sheet to the browser.
 - It does not send automated email or SMS notifications.
@@ -146,7 +149,7 @@ Player's browser
    │  HTTPS, same-origin requests only
    ▼
 Next.js server (pages + /api route handlers)
-   │  POST JSON: action + payload + shared secret (+ manager session)
+   │  POST JSON: action + payload + shared secret (+ manager/player session)
    ▼
 Google Apps Script Web App (doPost)
    │  validates secret, action, session, and payload
@@ -157,13 +160,18 @@ Bound Google Spreadsheet (the database)
    ├── PAYMENT_RECORDS       → bKash/Nagad claims and decisions
    ├── ROOM_CREDENTIALS      → one room ID/password + release time
    ├── MANAGER_ACCOUNTS      → organizer logins (hashed passwords)
-   └── MANAGER_LOGS          → audit trail
+   ├── MANAGER_LOGS          → audit trail
+   ├── ACCOUNT_USERS         → player credentials and profiles
+   ├── ACCOUNT_TEAMS         → player-owned teams
+   ├── ACCOUNT_SESSIONS      → hashed player sessions and revocation
+   ├── ACCOUNT_HISTORY       → player account events
+   └── ACCOUNT_RESETS        → one-use password reset tokens
 ```
 
 Three rules explain almost everything:
 
 1. **Google Sheets is the database.** The website holds no durable state. If a change is not in the sheet, it did not happen.
-2. **The browser never talks to Google.** All Apps Script calls happen inside Next.js server code. The shared secret stays on the server.
+2. **The browser never calls Apps Script.** All Apps Script calls happen inside Next.js server code. Google sign-in uses a standard OAuth redirect, and the server verifies the returned identity before creating a session. The Apps Script shared secret stays on the server.
 3. **Two secrets are different.** `APPS_SCRIPT_INTERNAL_SECRET` authenticates Next.js to Apps Script. `COOKIE_SIGNING_SECRET` signs the manager cookie. They are not interchangeable, and neither is the public deployment ID.
 
 ---
@@ -486,7 +494,11 @@ All variables are **server-only**. Do not prefix them with `NEXT_PUBLIC_`.
 | --- | --- | --- | --- |
 | `APPS_SCRIPT_URL` | Yes | Next.js server | Full Apps Script Web App URL ending in `/exec`. Must contain the **deployment ID** (`AKfycb...`), not the Script ID. |
 | `APPS_SCRIPT_INTERNAL_SECRET` | Yes | Next.js server | Sent to Apps Script as `internalSecret`. Must exactly equal the Script Property `INTERNAL_API_SECRET`. |
-| `COOKIE_SIGNING_SECRET` | Yes in production | Next.js server | HMAC key for the manager session cookie. Never sent to Google. |
+| `COOKIE_SIGNING_SECRET` | Yes in production | Next.js server | HMAC key for manager/player session cookies and OAuth state. Never sent to Google Apps Script. |
+| `ACCOUNT_APP_URL` | For password resets | Next.js server | Canonical public HTTPS origin used to create password-reset links. |
+| `GOOGLE_OAUTH_CLIENT_ID` | For Google sign-in | Next.js server | Google OAuth web-client ID. |
+| `GOOGLE_OAUTH_CLIENT_SECRET` | For Google sign-in | Next.js server | Google OAuth client secret. Keep private. |
+| `GOOGLE_OAUTH_REDIRECT_URI` | For Google sign-in | Next.js server | Exact registered callback URL, normally `/api/account/google`. |
 | `ABLY_API_KEY` | No | Next.js server | Enables leaderboard WebSocket push. Keep private; client tokens are restricted to subscribe on the public leaderboard channel. Without it, the 8-second polling fallback remains active. |
 
 ### Rules that prevent most outages
@@ -511,7 +523,7 @@ All variables are **server-only**. Do not prefix them with `NEXT_PUBLIC_`.
 | `/exec` URL | Yes | Public endpoint; authentication is still required |
 | Script ID (`1pqb...`) | Generally yes | Identifies the project; not a secret |
 | `APPS_SCRIPT_INTERNAL_SECRET` | **No** | Grants API access |
-| `COOKIE_SIGNING_SECRET` | **No** | Allows forging manager cookies |
+| `COOKIE_SIGNING_SECRET` | **No** | Allows forging manager/player cookies |
 | `ABLY_API_KEY` | **No** | Server-side Ably publish/token key |
 | Manager password | **No** | — |
 | Spreadsheet contents | **No** | Contains phone numbers and payment data |
@@ -546,6 +558,10 @@ Then edit `.env.local` and fill the required values. Add `ABLY_API_KEY` if you w
 APPS_SCRIPT_URL=https://script.google.com/macros/s/REPLACE_WITH_DEPLOYMENT_ID/exec
 APPS_SCRIPT_INTERNAL_SECRET=replace_with_a_long_random_secret
 COOKIE_SIGNING_SECRET=replace_with_another_long_random_secret
+ACCOUNT_APP_URL=https://your-domain.example
+GOOGLE_OAUTH_CLIENT_ID=
+GOOGLE_OAUTH_CLIENT_SECRET=
+GOOGLE_OAUTH_REDIRECT_URI=https://your-domain.example/api/account/google
 ABLY_API_KEY=
 ```
 
@@ -1296,7 +1312,7 @@ Displays the most recent 40 entries with time, manager, action, target, and deta
 
 ## API Reference
 
-The browser only calls same-origin Next.js routes. The Apps Script API is never called from client code.
+The browser calls same-origin Next.js routes. Google sign-in temporarily redirects to Google for authorization, then the server validates the callback. The Apps Script API is never called from client code.
 
 ### Next.js public routes
 
@@ -1393,6 +1409,8 @@ Request body:
 
 For SOLO, `teamName` is sent as the single player's IGN. For DUO/SQUAD it is the team name.
 
+If the request has a valid signed player-account cookie, Apps Script associates the new registration with that account. Existing registrations remain unlinked.
+
 #### `POST /api/public/status`
 
 - **Auth:** none (rate-limited by IP)
@@ -1434,6 +1452,16 @@ Login-specific behavior:
 - Bad credentials, disabled account, rate limit, or upstream error → **401**.
 - Success response contains only `{ email, role }`; the raw session token is never returned to JavaScript.
 - Cookie: `ff_mgr_session`, `HttpOnly`, `SameSite=Strict`, `Path=/`, 4-hour `maxAge`, `Secure` in production.
+
+### Player account routes
+
+The browser sends account operations to `POST /api/account` with `{ action, payload }`. Passwords are processed with Node.js `scrypt`; Apps Script stores only the resulting hash and salt. The account cookie is HttpOnly and signed by `COOKIE_SIGNING_SECRET`; its random token is stored in Sheets as a hash.
+
+Supported actions are `getSession`, `signUp`, `signIn`, `signOut`, `getProfile`, `saveProfile`, `listTeams`, `saveTeam`, `deleteTeam`, `listRegistrations`, `listHistory`, `listSessions`, `signOutOtherDevices`, `changePassword`, `deleteAccount`, `requestPasswordReset`, and `resetPassword`. Mutating requests reject cross-origin origins.
+
+Google sign-in uses `GET /api/account/google` for both the OAuth start and callback. It is unavailable unless the Google OAuth variables are configured. The callback validates the ID-token signature and claims before account creation/linking; the raw Google token is never placed in the account cookie. Configure the provider and reset email as described in [Player Accounts](./docs/player-accounts.md).
+
+Player session cookies last 14 days. Password changes revoke other sessions; password-reset links expire after 30 minutes and are single-use. Account deletion removes profile/team/activity data, revokes sessions, and leaves tournament records intact.
 
 ### Apps Script gateway contract
 
@@ -2004,8 +2032,8 @@ Look for:
 ### Current limitations
 
 1. **No automated tests.** Validation and flows are verified manually.
-2. **Custom password hashing.** 1,500 SHA-256 rounds with a salt; Argon2id or bcrypt would be stronger.
-3. **No password reset or account management UI.** Managers are created by running a script function.
+2. **Google Sheets scale limits.** Apps Script quotas and Sheets throughput make this account store appropriate only for expected community-scale traffic.
+3. **No email verification.** Email/password accounts are unverified; Google sign-in checks Google's verified email claim.
 4. **No role enforcement.** Every active manager can do everything.
 5. **No email/SMS notifications.** Players must check the site for approval.
 6. **No refunds or partial payments.** A rejected claim is simply marked rejected.
@@ -2023,8 +2051,7 @@ Look for:
 ### Suggested next steps
 
 - Add a test suite for validation, API mapping, and critical flows.
-- Replace custom password hashing with a stronger KDF.
-- Add role-based permissions and an account-management screen.
+- Add an email-verification and verified registration-claim flow.
 - Add CSRF tokens and a stricter CSP.
 - Add per-match room records if the event grows beyond one lobby.
 - Add notification integrations (email, Discord webhook, WhatsApp).
@@ -2032,6 +2059,10 @@ Look for:
 - Add a bracket/results module if the platform expands.
 
 ---
+
+## Player account backend
+
+The player account UI now uses authenticated Next.js API routes and the bound Apps Script/Sheets backend. See the setup, OAuth and mail permissions, account sheet schema, current data limitations, and verification steps in [Player Accounts](./docs/player-accounts.md).
 
 ## AI and Chatbot Quick Context
 
@@ -2043,9 +2074,9 @@ A Next.js 16 tournament website for a Free Fire community event, backed by a Goo
 
 ### The five things that matter
 
-1. **Sheets is the database.** Six sheets: `TOURNAMENT_CONFIG`, `TEAM_REGISTRATIONS`, `PAYMENT_RECORDS`, `ROOM_CREDENTIALS`, `MANAGER_ACCOUNTS`, `MANAGER_LOGS`.
+1. **Sheets is the database.** Tournament data, manager accounts, and player account tabs live in the private bound spreadsheet.
 2. **Next.js is the only client of Apps Script.** The browser calls `/api/*`; the server adds the shared secret. Never suggest calling Apps Script from the browser.
-3. **Two different secrets.** `APPS_SCRIPT_INTERNAL_SECRET` (Next ↔ Apps Script) and `COOKIE_SIGNING_SECRET` (manager cookie). The deployment ID is public and is not a secret.
+3. **Separate secrets.** `APPS_SCRIPT_INTERNAL_SECRET` (Next ↔ Apps Script) and `COOKIE_SIGNING_SECRET` (signed manager/player cookies). The deployment ID is public and is not a secret.
 4. **Two gates for room credentials.** Payment must be `APPROVED` and the current time must be at or after `ROOM_CREDENTIALS.release_time`.
 5. **Team Code is shown after registration and kept for organizers.** The SHA-256 hash verifies status lookup; the raw code is stored in the private sheet/control room. Status lookup still needs the Team Code plus the registered captain phone.
 
@@ -2163,7 +2194,7 @@ key | value | updated_time | updated_by
 
 TEAM_REGISTRATIONS
 registration_id | team_code_hash | mode | team_name | leader_name | leader_phone |
-players_json | sub_name | sub_uid | status | created_time | updated_time
+players_json | sub_name | sub_uid | status | created_time | updated_time | team_code | account_user_id
 
 PAYMENT_RECORDS
 payment_id | registration_id | method | sender_phone | transaction_id | amount |
@@ -2192,6 +2223,23 @@ manager_id | email | password_hash | salt | role | active_flag | created_time
 
 MANAGER_LOGS
 log_id | manager | action | target | details | timestamp
+
+ACCOUNT_USERS
+user_id | email | full_name | phone | ign | uid | verified | google_linked |
+password_hash | password_salt | created_at | updated_at | deleted_at
+
+ACCOUNT_TEAMS
+team_id | user_id | team_json | created_at | updated_at | deleted_at
+
+ACCOUNT_SESSIONS
+session_hash | session_id | user_id | device | location | created_at |
+last_active_at | expires_at | revoked_at | provider
+
+ACCOUNT_HISTORY
+event_id | user_id | title | detail | created_at
+
+ACCOUNT_RESETS
+token_hash | user_id | expires_at | used_at | created_at
 ```
 
 ---

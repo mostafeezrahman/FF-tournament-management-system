@@ -28,14 +28,6 @@ export default async function HomePage() {
           <p className="text-slate-300 text-base leading-relaxed">
             {translate(locale, 'This tournament portal has been deployed, but the organizer has not yet connected the backend Google Apps Script (`APPS_SCRIPT_URL` / `APPS_SCRIPT_INTERNAL_SECRET`). Registration and payment claims are disabled until configuration is completed.')}
           </p>
-          <div className="pt-2">
-            <Link
-              href="/manager/login"
-              className="inline-flex items-center gap-2 bg-arena-800 hover:bg-arena-700 border border-slate-700 text-white text-sm font-semibold uppercase tracking-wider px-5 py-2.5 rounded"
-            >
-              {translate(locale, 'Organizer Control Room')}
-            </Link>
-          </div>
         </main>
       </>
     );

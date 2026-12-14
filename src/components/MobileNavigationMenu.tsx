@@ -3,8 +3,10 @@
 import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { createPortal } from 'react-dom';
 import Link from 'next/link';
-import { BookOpen, CalendarClock, ClipboardList, House, Menu, Newspaper, ShieldCheck, Trophy, X } from 'lucide-react';
+import { BookOpen, CalendarClock, ClipboardList, House, LogOut, Menu, Newspaper, Trophy, UserRound, X } from 'lucide-react';
 import { translate, type Locale } from '@/lib/i18n';
+import { getSession, signOut, type AccountSession } from '@/lib/account/api';
+import { useRouter } from 'next/navigation';
 import { LanguageSwitcher } from './LanguageSwitcher';
 import styles from './Navbar.module.css';
 
@@ -15,7 +17,6 @@ const links = [
   { href: '/leaderboard', label: 'Leaderboard', Icon: Trophy },
   { href: '/rules', label: 'Rulebook', Icon: BookOpen },
   { href: '/register', label: 'Register & Status', Icon: ClipboardList },
-  { href: '/manager/login', label: 'Control Room', Icon: ShieldCheck },
 ] as const;
 
 function subscribeToDocument() {
@@ -37,11 +38,33 @@ interface MobileNavigationMenuProps {
 }
 
 export function MobileNavigationMenu({ locale, activeHref, isLive }: MobileNavigationMenuProps) {
+  const router = useRouter();
   const [open, setOpen] = useState(false);
+  const [session, setSession] = useState<AccountSession | null>(null);
+  const [signOutOpen, setSignOutOpen] = useState(false);
+  const [signOutBusy, setSignOutBusy] = useState(false);
+  const signOutCancelRef = useRef<HTMLButtonElement>(null);
   const portalRoot = useSyncExternalStore(subscribeToDocument, getPortalRoot, getServerPortalRoot);
   const triggerRef = useRef<HTMLButtonElement>(null);
   const drawerRef = useRef<HTMLElement>(null);
   const wasOpenRef = useRef(false);
+
+  useEffect(() => {
+    let active = true;
+    const refresh = () => {
+      void getSession().then((nextSession) => {
+        if (active) setSession(nextSession);
+      });
+    };
+    refresh();
+    window.addEventListener('bbc-account-session', refresh);
+    window.addEventListener('storage', refresh);
+    return () => {
+      active = false;
+      window.removeEventListener('bbc-account-session', refresh);
+      window.removeEventListener('storage', refresh);
+    };
+  }, []);
 
   useEffect(() => {
     if (!open) {
@@ -90,6 +113,47 @@ export function MobileNavigationMenu({ locale, activeHref, isLive }: MobileNavig
 
   const closeMenu = () => setOpen(false);
 
+  useEffect(() => {
+    if (!signOutOpen) return;
+    signOutCancelRef.current?.focus();
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.key === 'Escape' && !signOutBusy) {
+        setSignOutOpen(false);
+      }
+      if (event.key !== 'Tab') return;
+      const dialog = document.querySelector<HTMLElement>('[data-mobile-signout-dialog]');
+      if (!dialog) return;
+      const focusable = Array.from(dialog.querySelectorAll<HTMLElement>('button:not([disabled])'));
+      const first = focusable[0];
+      const last = focusable[focusable.length - 1];
+      if (!first || !last) return;
+      if (event.shiftKey && document.activeElement === first) {
+        event.preventDefault();
+        last.focus();
+      } else if (!event.shiftKey && document.activeElement === last) {
+        event.preventDefault();
+        first.focus();
+      }
+    };
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, [signOutOpen, signOutBusy]);
+
+  const confirmSignOut = async () => {
+    setSignOutBusy(true);
+    try {
+      await signOut();
+      window.dispatchEvent(new Event('bbc-account-session'));
+      setSignOutOpen(false);
+      setOpen(false);
+      setSession(null);
+      window.sessionStorage.setItem('bbc-account-toast', 'Signed out');
+      router.push('/');
+    } finally {
+      setSignOutBusy(false);
+    }
+  };
+
   return (
     <div className={styles.mobileMenu}>
       <button
@@ -125,7 +189,21 @@ export function MobileNavigationMenu({ locale, activeHref, isLive }: MobileNavig
             aria-label={translate(locale, 'Primary Navigation')}
           >
             <div className={styles.drawerHeader}>
-              <span className={styles.drawerTitle}>{translate(locale, 'Primary Navigation')}</span>
+              <Link
+                href={session ? '/profile' : '/signin'}
+                onClick={closeMenu}
+                className={styles.drawerAccountTop}
+                aria-label={session
+                  ? (locale === 'bn' ? 'আমার অ্যাকাউন্ট' : 'My account')
+                  : (locale === 'bn' ? 'সাইন ইন' : 'Sign in')}
+              >
+                <span className={styles.drawerAccountIcon}>
+                  <UserRound size={17} aria-hidden="true" />
+                </span>
+                <span>{session
+                  ? (locale === 'bn' ? 'আমার অ্যাকাউন্ট' : 'My account')
+                  : (locale === 'bn' ? 'সাইন ইন' : 'Sign in')}</span>
+              </Link>
               <button
                 type="button"
                 aria-label={translate(locale, 'Close navigation menu')}
@@ -137,7 +215,7 @@ export function MobileNavigationMenu({ locale, activeHref, isLive }: MobileNavig
             </div>
 
             <nav className={styles.drawerLinks}>
-              {links.filter(({ href }) => href !== '/register' && href !== '/manager/login').map(({ href, label, Icon }) => {
+              {links.filter(({ href }) => href !== '/register').map(({ href, label, Icon }) => {
                 const active = activeHref === href;
                 return (
                   <Link
@@ -166,19 +244,51 @@ export function MobileNavigationMenu({ locale, activeHref, isLive }: MobileNavig
                 <span>{translate(locale, 'Register & Status')}</span>
               </Link>
               <div className={styles.drawerFooter}>
-                <Link
-                  href="/manager/login"
-                  aria-current={activeHref === '/manager/login' ? 'page' : undefined}
-                  onClick={closeMenu}
-                  className={styles.drawerControl}
-                >
-                  <ShieldCheck className={styles.drawerIcon} aria-hidden="true" />
-                  <span>{translate(locale, 'Control Room')}</span>
-                </Link>
                 <LanguageSwitcher />
+                {session && (
+                  <button
+                    type="button"
+                    className={styles.drawerSignOut}
+                    onClick={() => setSignOutOpen(true)}
+                  >
+                    <LogOut size={15} aria-hidden="true" />
+                    <span>{locale === 'bn' ? 'সাইন আউট' : 'Sign Out'}</span>
+                  </button>
+                )}
               </div>
             </div>
           </aside>
+        </div>,
+        portalRoot,
+      )}
+      {portalRoot && signOutOpen && createPortal(
+        <div
+          className={styles.accountModalBackdrop}
+          onMouseDown={(event) => {
+            if (event.target === event.currentTarget && !signOutBusy) setSignOutOpen(false);
+          }}
+        >
+          <section
+            data-mobile-signout-dialog
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="mobile-signout-title"
+            className={styles.accountConfirm}
+          >
+            <h2 id="mobile-signout-title">{locale === 'bn' ? 'সাইন আউট করবেন?' : 'Sign out?'}</h2>
+            <p>{locale === 'bn' ? 'আপনি কি সাইন আউট করতে চান?' : 'Are you sure you want to sign out?'}</p>
+            <div className={styles.accountConfirmActions}>
+              <button ref={signOutCancelRef} type="button" onClick={() => setSignOutOpen(false)} disabled={signOutBusy}>
+                {locale === 'bn' ? 'বাতিল' : 'Cancel'}
+              </button>
+              <button type="button" onClick={() => void confirmSignOut()} disabled={signOutBusy}>
+                <LogOut size={15} aria-hidden="true" />
+                {signOutBusy
+                  ? (locale === 'bn' ? 'লোড হচ্ছে...' : 'Loading...')
+                  : (locale === 'bn' ? 'সাইন আউট' : 'Sign Out')}
+              </button>
+            </div>
+          </section>
         </div>,
         portalRoot,
       )}

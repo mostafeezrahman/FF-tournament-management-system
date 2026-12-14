@@ -289,6 +289,236 @@
   display: none;
 }
 
+.accountActions {
+  position: relative;
+  z-index: 4;
+  flex: 0 0 auto;
+  font-family: var(--font-space-grotesk), sans-serif;
+}
+
+.accountSignedOut,
+.accountSignedIn {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+}
+
+.accountMobileProfile {
+  display: none;
+}
+
+.accountMobileProfile:focus-visible {
+  outline: 2px solid #ff6b7a;
+  outline-offset: 3px;
+}
+
+.accountSignIn,
+.accountSignUp,
+.accountIdentity {
+  display: inline-flex;
+  min-height: 42px;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  padding: 0 11px;
+  border: 1px solid rgba(255, 107, 122, 0.4);
+  border-radius: 8px;
+  color: #f4f4f5;
+  font: 600 12px/1.2 var(--font-space-grotesk), sans-serif;
+  text-decoration: none;
+  white-space: nowrap;
+  transition: background-color 180ms ease, border-color 180ms ease, color 180ms ease;
+}
+
+.accountSignIn {
+  background: rgba(255, 255, 255, 0.045);
+}
+
+.accountSignUp {
+  border-color: rgba(255, 107, 122, 0.62);
+  background: linear-gradient(120deg, #be123c, #e11d38 58%, #ff3b4e);
+  box-shadow: 0 0 16px rgba(225, 29, 56, 0.22);
+}
+
+.accountSignIn:hover,
+.accountIdentity:hover {
+  border-color: #ff6b7a;
+  background: rgba(225, 29, 56, 0.12);
+  color: #ffb1ba;
+}
+
+.accountSignUp:hover {
+  background: linear-gradient(120deg, #e11d38, #ff3b4e 58%, #ff6b7a);
+}
+
+.accountSignIn:focus-visible,
+.accountSignUp:focus-visible,
+.accountIdentity:focus-visible,
+.accountMenuLink:focus-visible,
+.accountConfirm button:focus-visible {
+  outline: 2px solid #ff6b7a;
+  outline-offset: 3px;
+}
+
+.accountShortLabel {
+  display: none;
+}
+
+.accountIdentity {
+  min-width: 44px;
+  padding: 0 9px;
+  border-color: rgba(255, 59, 78, 0.3);
+  background: rgba(13, 7, 10, 0.78);
+  cursor: pointer;
+}
+
+.accountAvatar {
+  display: inline-flex;
+  width: 28px;
+  height: 28px;
+  flex: 0 0 auto;
+  align-items: center;
+  justify-content: center;
+  border: 1px solid rgba(255, 107, 122, 0.54);
+  border-radius: 50%;
+  background: linear-gradient(145deg, rgba(225, 29, 56, 0.32), rgba(22, 11, 16, 0.92));
+  color: #ffb1ba;
+  font-size: 10px;
+  font-weight: 700;
+}
+
+.accountFirstName {
+  max-width: 100px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.accountDropdown {
+  position: absolute;
+  z-index: 90;
+  top: calc(100% + 9px);
+  right: 0;
+  display: grid;
+  width: min(230px, calc(100vw - 24px));
+  gap: 3px;
+  padding: 7px;
+  border: 1px solid rgba(255, 59, 78, 0.3);
+  border-radius: 10px;
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.055), transparent 18%), #0d070a;
+  box-shadow: 0 16px 38px rgba(0, 0, 0, 0.58), 0 0 22px rgba(225, 29, 56, 0.12);
+}
+
+.accountMenuLink {
+  display: flex;
+  min-height: 42px;
+  align-items: center;
+  gap: 9px;
+  padding: 0 11px;
+  border: 1px solid transparent;
+  border-radius: 7px;
+  background: transparent;
+  color: #d4d4d8;
+  font: 600 12px/1.25 var(--font-space-grotesk), sans-serif;
+  text-align: left;
+  text-decoration: none;
+  cursor: pointer;
+}
+
+.accountMenuLink:hover {
+  border-color: rgba(255, 59, 78, 0.2);
+  background: rgba(225, 29, 56, 0.1);
+  color: #ff9aa5;
+}
+
+.accountSignOut {
+  margin-top: 4px;
+  border-top: 1px solid rgba(255, 255, 255, 0.09);
+  border-radius: 0 0 7px 7px;
+  color: #fda4af;
+}
+
+.accountToast {
+  position: fixed;
+  z-index: 110;
+  right: max(16px, env(safe-area-inset-right));
+  bottom: max(16px, env(safe-area-inset-bottom));
+  max-width: min(420px, calc(100vw - 32px));
+  padding: 13px 17px;
+  border: 1px solid rgba(255, 107, 122, 0.45);
+  border-radius: 9px;
+  background: #160b10;
+  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.5), 0 0 18px rgba(225, 29, 56, 0.14);
+  color: #f4f4f5;
+  font-size: 13px;
+}
+
+.accountModalBackdrop {
+  position: fixed;
+  z-index: 100;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  padding: 18px;
+  background: rgba(5, 5, 7, 0.78);
+  -webkit-backdrop-filter: blur(7px);
+  backdrop-filter: blur(7px);
+}
+
+.accountConfirm {
+  width: min(100%, 410px);
+  padding: 22px;
+  border: 1px solid rgba(255, 59, 78, 0.34);
+  border-radius: 12px;
+  background: linear-gradient(145deg, rgba(255, 255, 255, 0.07), transparent 45%), #0d070a;
+  box-shadow: 0 20px 60px rgba(0, 0, 0, 0.58), 0 0 24px rgba(225, 29, 56, 0.12);
+  color: #f4f4f5;
+}
+
+.accountConfirm h2 {
+  margin: 0;
+  font-family: var(--font-space-grotesk), sans-serif;
+  font-size: 19px;
+}
+
+.accountConfirm p {
+  margin: 10px 0 20px;
+  color: #a1a1aa;
+  font-size: 13px;
+  line-height: 1.55;
+}
+
+.accountConfirmActions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 9px;
+}
+
+.accountConfirmActions button {
+  display: inline-flex;
+  min-height: 44px;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  padding: 0 13px;
+  border: 1px solid rgba(148, 163, 184, 0.28);
+  border-radius: 8px;
+  background: rgba(255, 255, 255, 0.04);
+  color: #e4e4e7;
+  font: 600 12px/1.2 var(--font-space-grotesk), sans-serif;
+  cursor: pointer;
+}
+
+.accountConfirmActions button:last-child {
+  border-color: rgba(255, 59, 78, 0.55);
+  background: #be123c;
+  color: #fff;
+}
+
+.accountConfirmActions button:disabled {
+  opacity: 0.62;
+  cursor: wait;
+}
+
 .menuButton {
   width: 44px;
   height: 44px;
@@ -520,6 +750,126 @@
   align-items: center;
   justify-content: space-between;
   gap: 8px;
+  min-width: 0;
+}
+
+.drawerSignOut {
+  display: inline-flex;
+  min-height: 44px;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  margin-left: auto;
+  padding: 0 10px;
+  border: 1px solid rgba(255, 107, 122, 0.38);
+  border-radius: 8px;
+  background: rgba(190, 18, 60, 0.12);
+  color: #ff9aa5;
+  font-family: var(--font-space-grotesk), sans-serif;
+  font-size: 12px;
+  font-weight: 700;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+@media (max-width: 939px) {
+  .drawerFooter {
+    display: grid;
+    grid-template-columns: minmax(82px, auto) minmax(96px, 1fr);
+    align-items: stretch;
+  }
+
+  .drawerFooter > div,
+  .drawerFooter > button {
+    min-width: 0;
+  }
+
+  .drawerFooter > div {
+    justify-self: start;
+  }
+
+  .drawerSignOut {
+    width: 100%;
+    min-width: 0;
+    margin-left: 0;
+  }
+}
+
+.drawerSignOut:hover,
+.drawerSignOut:focus-visible {
+  border-color: rgba(255, 107, 122, 0.62);
+  background: rgba(190, 18, 60, 0.22);
+  color: #ffc0c7;
+  outline: 2px solid #ff6b7a;
+  outline-offset: 2px;
+}
+
+.drawerAccount {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  min-width: 0;
+  min-height: 44px;
+  padding: 0 10px;
+  border: 1px solid rgba(255, 107, 122, 0.26);
+  border-radius: 8px;
+  background: rgba(225, 29, 56, 0.06);
+  color: #d4d4d8;
+  font-family: var(--font-space-grotesk), sans-serif;
+  font-size: 12px;
+  font-weight: 600;
+  text-decoration: none;
+  white-space: nowrap;
+}
+
+.drawerAccount:hover,
+.drawerAccount:focus-visible {
+  border-color: rgba(255, 107, 122, 0.52);
+  background: rgba(225, 29, 56, 0.12);
+  color: #ff9aa5;
+  outline: 2px solid #ff6b7a;
+  outline-offset: 2px;
+}
+
+.drawerAccountTop {
+  display: inline-flex;
+  min-width: 0;
+  min-height: 44px;
+  align-items: center;
+  gap: 9px;
+  padding: 0 9px 0 5px;
+  border: 1px solid rgba(255, 107, 122, 0.24);
+  border-radius: 9px;
+  background: rgba(225, 29, 56, 0.055);
+  color: #f4f4f5;
+  font-family: var(--font-space-grotesk), sans-serif;
+  font-size: 12px;
+  font-weight: 700;
+  text-decoration: none;
+  white-space: nowrap;
+}
+
+.drawerAccountTop:hover,
+.drawerAccountTop:focus-visible {
+  border-color: rgba(255, 107, 122, 0.52);
+  background: rgba(225, 29, 56, 0.12);
+  color: #ff9aa5;
+  outline: 2px solid #ff6b7a;
+  outline-offset: 2px;
+}
+
+.drawerAccountIcon {
+  display: inline-flex;
+  width: 34px;
+  height: 34px;
+  flex: 0 0 auto;
+  align-items: center;
+  justify-content: center;
+  border: 1px solid rgba(255, 107, 122, 0.48);
+  border-radius: 50%;
+  background: linear-gradient(145deg, rgba(225, 29, 56, 0.26), rgba(22, 11, 16, 0.94));
+  color: #ff9aa5;
 }
 
 .drawerControl {
@@ -643,8 +993,9 @@
   }
 
   .logoLink {
-    flex: 0 1 176px;
-    max-width: calc(100% - 58px);
+    flex: 0 1 118px;
+    max-width: calc(100% - 182px);
+    order: 0;
   }
 
   .logo {
@@ -659,11 +1010,75 @@
   .mobileMenu {
     display: block;
     flex: 0 0 auto;
+    order: 3;
+    margin-left: 0;
+  }
+
+  .accountBarLoggedIn .mobileMenu {
+    display: block;
+  }
+
+  .accountBarLoggedIn .accountActions {
+    display: none;
+  }
+
+  .accountBarLoggedIn .logoLink {
+    flex-basis: 118px;
+    max-width: calc(100% - 182px);
+  }
+
+  .accountSignedIn .accountIdentity,
+  .accountSignedIn .accountDropdown {
+    display: none;
+  }
+
+  .accountMobileProfile {
+    display: none;
+  }
+
+  .drawerControl {
+    display: none;
   }
 
   .menuButton {
     width: 44px;
     height: 44px;
+  }
+
+  .accountSignedOut {
+    display: none;
+  }
+
+  .accountActions {
+    order: 2;
+  }
+
+  .accountSignIn,
+  .accountSignUp {
+    min-width: 39px;
+    min-height: 40px;
+    gap: 4px;
+    padding: 0 7px;
+  }
+
+  .accountFullLabel {
+    display: none;
+  }
+
+  .accountShortLabel {
+    display: inline;
+    font-size: 10px;
+  }
+
+  .accountIdentity {
+    min-height: 40px;
+    gap: 5px;
+    padding-inline: 5px;
+  }
+
+  .accountFirstName {
+    max-width: 54px;
+    font-size: 11px;
   }
 }
 
@@ -673,7 +1088,16 @@
 :global(body[data-language='bn']) .drawerTitle,
 :global(body[data-language='bn']) .drawerLink,
 :global(body[data-language='bn']) .drawerCta,
+:global(body[data-language='bn']) .drawerAccount,
+:global(body[data-language='bn']) .drawerAccountTop,
 :global(body[data-language='bn']) .drawerControl {
+  font-family: 'Noto Sans Bengali', 'Hind Siliguri', 'Nirmala UI', 'Vrinda', sans-serif;
+  letter-spacing: normal;
+  text-transform: none;
+}
+
+:global(body[data-language='bn']) .accountActions,
+:global(body[data-language='bn']) .accountActions * {
   font-family: 'Noto Sans Bengali', 'Hind Siliguri', 'Nirmala UI', 'Vrinda', sans-serif;
   letter-spacing: normal;
   text-transform: none;

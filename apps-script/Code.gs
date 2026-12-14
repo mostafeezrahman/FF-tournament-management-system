@@ -16,6 +16,26 @@ const SHEET_NAMES = {
   LB_SCORING: 'LB_Scoring',
   LB_HISTORY: 'LB_History',
   LB_DAYS: 'LB_Days',
+  ACCOUNT_USERS: 'ACCOUNT_USERS',
+  ACCOUNT_TEAMS: 'ACCOUNT_TEAMS',
+  ACCOUNT_SESSIONS: 'ACCOUNT_SESSIONS',
+  ACCOUNT_HISTORY: 'ACCOUNT_HISTORY',
+  ACCOUNT_RESETS: 'ACCOUNT_RESETS',
+};
+
+const ACCOUNT_HEADERS = {
+  ACCOUNT_USERS: [
+    'user_id', 'email', 'full_name', 'phone', 'ign', 'uid', 'verified',
+    'google_linked', 'password_hash', 'password_salt', 'created_at',
+    'updated_at', 'deleted_at',
+  ],
+  ACCOUNT_TEAMS: ['team_id', 'user_id', 'team_json', 'created_at', 'updated_at', 'deleted_at'],
+  ACCOUNT_SESSIONS: [
+    'session_hash', 'session_id', 'user_id', 'device', 'location',
+    'created_at', 'last_active_at', 'expires_at', 'revoked_at', 'provider',
+  ],
+  ACCOUNT_HISTORY: ['event_id', 'user_id', 'title', 'detail', 'created_at'],
+  ACCOUNT_RESETS: ['token_hash', 'user_id', 'expires_at', 'used_at', 'created_at'],
 };
 
 const RULEBOOK_SHEETS = {
@@ -55,6 +75,7 @@ const HEADERS = {
     'created_time',
     'updated_time',
     'team_code',
+    'account_user_id',
   ],
   [SHEET_NAMES.PAYMENTS]: [
     'payment_id',
@@ -210,6 +231,39 @@ function setupTournamentSheets() {
   }
 
   seedLeaderboardDefaults_();
+}
+
+function setupAccountSheets() {
+  ensureAccountSheets_();
+  Logger.log('Player account sheets are ready.');
+}
+
+function authorizeAccountMail() {
+  Logger.log('MailApp recipient quota: ' + MailApp.getRemainingDailyQuota());
+}
+
+function ensureAccountSheets_() {
+  const ss = SpreadsheetApp.getActiveSpreadsheet();
+  Object.keys(ACCOUNT_HEADERS).forEach(function (name) {
+    let sheet = ss.getSheetByName(name);
+    if (!sheet) sheet = ss.insertSheet(name);
+    const headers = ACCOUNT_HEADERS[name];
+    if (sheet.getLastRow() === 0) {
+      sheet.getRange(1, 1, 1, headers.length).setValues([headers]);
+      sheet.setFrozenRows(1);
+      return;
+    }
+
+    const current = sheet.getRange(1, 1, 1, headers.length).getValues()[0];
+    if (current.every(function (value) { return !String(value || '').trim(); })) {
+      sheet.getRange(1, 1, 1, headers.length).setValues([headers]);
+      sheet.setFrozenRows(1);
+      return;
+    }
+    if (current.some(function (value, index) { return String(value || '').trim() !== headers[index]; })) {
+      throw userError_('Player account sheet headers are invalid. Run setupAccountSheets() and check the sheet before retrying.');
+    }
+  });
 }
 
 /**
@@ -436,7 +490,7 @@ function doPost(e) {
       case 'public.checkRegistrationAvailability':
         return jsonResponse_(handlePublicCheckRegistrationAvailability_(payload, clientIp));
       case 'public.register':
-        return jsonResponse_(handlePublicRegister_(payload, clientIp));
+        return jsonResponse_(handlePublicRegister_(payload, clientIp, body.sessionToken));
       case 'public.lookupStatus':
         return jsonResponse_(handlePublicLookupStatus_(payload, clientIp));
       case 'public.getRoom':
@@ -503,6 +557,46 @@ function doPost(e) {
         return jsonResponse_(handleManagerRulebookAction_(body.sessionToken, 'publish', payload));
       case 'manager.restoreRulebookVersion':
         return jsonResponse_(handleManagerRulebookAction_(body.sessionToken, 'restoreVersion', payload));
+      case 'account.getCredentials':
+        return jsonResponse_(handleAccountGetCredentials_(payload, clientIp));
+      case 'account.checkAuthAttempt':
+        return jsonResponse_(handleAccountCheckAuthAttempt_(payload, clientIp));
+      case 'account.createEmailUser':
+        return jsonResponse_(handleAccountCreateEmailUser_(payload, clientIp));
+      case 'account.googleLogin':
+        return jsonResponse_(handleAccountGoogleLogin_(payload, clientIp));
+      case 'account.createSession':
+        return jsonResponse_(handleAccountCreateSession_(payload, clientIp));
+      case 'account.getSession':
+        return jsonResponse_(handleAccountGetSession_(body.sessionToken));
+      case 'account.signOut':
+        return jsonResponse_(handleAccountSignOut_(body.sessionToken));
+      case 'account.getProfile':
+        return jsonResponse_(handleAccountGetProfile_(body.sessionToken));
+      case 'account.saveProfile':
+        return jsonResponse_(handleAccountSaveProfile_(body.sessionToken, payload));
+      case 'account.listTeams':
+        return jsonResponse_(handleAccountListTeams_(body.sessionToken));
+      case 'account.saveTeam':
+        return jsonResponse_(handleAccountSaveTeam_(body.sessionToken, payload));
+      case 'account.deleteTeam':
+        return jsonResponse_(handleAccountDeleteTeam_(body.sessionToken, payload));
+      case 'account.listRegistrations':
+        return jsonResponse_(handleAccountListRegistrations_(body.sessionToken));
+      case 'account.listHistory':
+        return jsonResponse_(handleAccountListHistory_(body.sessionToken));
+      case 'account.listSessions':
+        return jsonResponse_(handleAccountListSessions_(body.sessionToken));
+      case 'account.signOutOtherDevices':
+        return jsonResponse_(handleAccountSignOutOtherDevices_(body.sessionToken));
+      case 'account.updatePassword':
+        return jsonResponse_(handleAccountUpdatePassword_(body.sessionToken, payload));
+      case 'account.delete':
+        return jsonResponse_(handleAccountDelete_(body.sessionToken, payload));
+      case 'account.requestPasswordReset':
+        return jsonResponse_(handleAccountRequestPasswordReset_(payload, clientIp));
+      case 'account.resetPassword':
+        return jsonResponse_(handleAccountResetPassword_(payload, clientIp));
       default:
         return jsonResponse_({ ok: false, error: 'Unknown action.' });
     }
@@ -517,6 +611,635 @@ function doPost(e) {
 
 function doGet() {
   return jsonResponse_({ ok: false, error: 'GET method not permitted. Use authenticated POST gateway.' });
+}
+
+function ensureAccountRegistrationColumn_(sheet) {
+  const expectedColumn = 14;
+  const current = String(sheet.getRange(1, expectedColumn).getValue() || '').trim();
+  if (current !== 'account_user_id') {
+    sheet.getRange(1, expectedColumn).setValue('account_user_id');
+  }
+}
+
+function accountSheet_(name) {
+  ensureAccountSheets_();
+  return SpreadsheetApp.getActiveSpreadsheet().getSheetByName(name);
+}
+
+function accountUserRows_() {
+  return accountSheet_(SHEET_NAMES.ACCOUNT_USERS).getDataRange().getValues();
+}
+
+function accountUserRowById_(userId) {
+  const rows = accountUserRows_();
+  for (let i = 1; i < rows.length; i++) {
+    if (String(rows[i][0]) === String(userId) && !rows[i][12]) return { row: i + 1, values: rows[i] };
+  }
+  return null;
+}
+
+function accountUserRowByEmail_(email) {
+  const normalized = String(email || '').trim().toLowerCase();
+  const rows = accountUserRows_();
+  for (let i = 1; i < rows.length; i++) {
+    if (String(rows[i][1] || '').trim().toLowerCase() === normalized && !rows[i][12]) {
+      return { row: i + 1, values: rows[i] };
+    }
+  }
+  return null;
+}
+
+function accountSessionRecord_(token, touch) {
+  if (!token || !/^[a-f0-9]{64}$/i.test(String(token))) return null;
+  const sheet = accountSheet_(SHEET_NAMES.ACCOUNT_SESSIONS);
+  const rows = sheet.getDataRange().getValues();
+  const tokenHash = sha256Hex_(String(token));
+  const nowMs = Date.now();
+  for (let i = 1; i < rows.length; i++) {
+    const row = rows[i];
+    if (String(row[0]) !== tokenHash || row[8]) continue;
+    const expiresAt = Date.parse(String(row[7] || ''));
+    if (!Number.isFinite(expiresAt) || expiresAt <= nowMs) {
+      sheet.getRange(i + 1, 9).setValue(new Date().toISOString());
+      return null;
+    }
+    const user = accountUserRowById_(String(row[2] || ''));
+    if (!user) {
+      sheet.getRange(i + 1, 9).setValue(new Date().toISOString());
+      return null;
+    }
+    if (touch) sheet.getRange(i + 1, 7).setValue(new Date().toISOString());
+    return {
+      row: i + 1,
+      sessionHash: tokenHash,
+      sessionId: String(row[1]),
+      userId: String(row[2]),
+      device: String(row[3] || 'Unknown device'),
+      location: String(row[4] || 'Unknown location'),
+      provider: String(row[9] || 'Email'),
+      user: user,
+    };
+  }
+  return null;
+}
+
+function requireAccountSession_(token) {
+  const session = accountSessionRecord_(token, true);
+  if (!session) throw userError_('Your account session has expired. Please sign in again.');
+  return session;
+}
+
+function accountPublicSession_(session) {
+  return {
+    userId: String(session.user.values[0]),
+    email: String(session.user.values[1]),
+    fullName: String(session.user.values[2]),
+    provider: session.provider === 'Google' ? 'Google' : 'Email',
+  };
+}
+
+function accountPublicProfile_(user, provider) {
+  const row = user.values;
+  return {
+    fullName: String(row[2] || ''),
+    email: String(row[1] || ''),
+    phone: String(row[3] || ''),
+    ign: String(row[4] || ''),
+    uid: String(row[5] || ''),
+    verified: String(row[6]).toUpperCase() === 'TRUE',
+    signInMethod: provider === 'Google' ? 'Google' : 'Email',
+    googleLinked: String(row[7]).toUpperCase() === 'TRUE',
+    passwordSet: Boolean(row[8]),
+  };
+}
+
+function accountAppendHistory_(userId, title, detail) {
+  accountSheet_(SHEET_NAMES.ACCOUNT_HISTORY).appendRow([
+    'EVT-' + generateRandomHex_(8),
+    userId,
+    accountSheetText_(title, 100),
+    accountSheetText_(detail, 300),
+    new Date().toISOString(),
+  ]);
+}
+
+function accountSheetText_(value, maxLength) {
+  const text = String(value || '').slice(0, maxLength);
+  return /^[=+\-@]/.test(text) ? "'" + text : text;
+}
+
+function accountValidatePasswordRecord_(payload) {
+  const passwordHash = String(payload.passwordHash || '');
+  const passwordSalt = String(payload.passwordSalt || '');
+  if (!/^[a-f0-9]{64}$/i.test(passwordHash) || !/^[a-f0-9]{32,64}$/i.test(passwordSalt)) {
+    throw userError_('Password security data is invalid.');
+  }
+  return { passwordHash: passwordHash.toLowerCase(), passwordSalt: passwordSalt.toLowerCase() };
+}
+
+function handleAccountCheckAuthAttempt_(payload, clientIp) {
+  const type = String(payload.type || '');
+  const limits = { login: 10, signup: 5 };
+  if (!Object.prototype.hasOwnProperty.call(limits, type)) throw userError_('Authentication request is invalid.');
+  checkRateLimit_('acct_gate_' + type + '_' + clientIp, limits[type], 600);
+  return { ok: true };
+}
+
+function handleAccountGetCredentials_(payload, clientIp) {
+  checkRateLimit_('acct_login_' + clientIp, 10, 600);
+  const email = String(payload.email || '').trim().toLowerCase();
+  const userId = String(payload.userId || '').trim();
+  if (userId) {
+    const user = accountUserRowById_(userId);
+    if (!user) return { ok: true, data: null };
+    return {
+      ok: true,
+      data: {
+        userId: String(user.values[0]),
+        email: String(user.values[1]),
+        fullName: String(user.values[2]),
+        passwordHash: String(user.values[8]),
+        passwordSalt: String(user.values[9]),
+      },
+    };
+  }
+  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+    return { ok: true, data: null };
+  }
+  const user = accountUserRowByEmail_(email);
+  if (!user || !user.values[8]) return { ok: true, data: null };
+  return {
+    ok: true,
+    data: {
+      userId: String(user.values[0]),
+      email: String(user.values[1]),
+      fullName: String(user.values[2]),
+      passwordHash: String(user.values[8]),
+      passwordSalt: String(user.values[9]),
+    },
+  };
+}
+
+function handleAccountCreateEmailUser_(payload, clientIp) {
+  checkRateLimit_('acct_signup_' + clientIp, 5, 600);
+  const email = String(payload.email || '').trim().toLowerCase();
+  const fullName = String(payload.fullName || '').trim().replace(/\s+/g, ' ');
+  const userId = String(payload.userId || '').trim();
+  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) throw userError_('Enter a valid email address.');
+  if (fullName.length < 2 || fullName.length > 60) throw userError_('Full name must be 2 to 60 characters.');
+  if (!/^[a-zA-Z0-9_-]{12,80}$/.test(userId)) throw userError_('Account identifier is invalid.');
+  const credentials = accountValidatePasswordRecord_(payload);
+  const lock = LockService.getScriptLock();
+  if (!lock.tryLock(15000)) throw userError_('Account service is busy. Please try again.');
+  try {
+    const existing = accountUserRowByEmail_(email);
+    if (existing) return { ok: false, error: 'An account with this email already exists.' };
+    const now = new Date().toISOString();
+    accountSheet_(SHEET_NAMES.ACCOUNT_USERS).appendRow([
+      userId, accountSheetText_(email, 254), accountSheetText_(fullName, 60), '', '', '', 'FALSE', 'FALSE',
+      credentials.passwordHash, credentials.passwordSalt, now, now, '',
+    ]);
+    accountAppendHistory_(userId, 'Account created', 'Email and password');
+    return { ok: true, data: { userId: userId, email: email, fullName: fullName } };
+  } finally {
+    lock.releaseLock();
+  }
+}
+
+function handleAccountGoogleLogin_(payload, clientIp) {
+  checkRateLimit_('acct_google_' + clientIp, 10, 600);
+  const email = String(payload.email || '').trim().toLowerCase();
+  const fullName = String(payload.fullName || '').trim().replace(/\s+/g, ' ');
+  const proposedId = String(payload.userId || '').trim();
+  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) || fullName.length < 2 || fullName.length > 60) {
+    throw userError_('Google account details are invalid.');
+  }
+  if (!/^[a-zA-Z0-9_-]{12,80}$/.test(proposedId)) throw userError_('Account identifier is invalid.');
+  const lock = LockService.getScriptLock();
+  if (!lock.tryLock(15000)) throw userError_('Account service is busy. Please try again.');
+  try {
+    const sheet = accountSheet_(SHEET_NAMES.ACCOUNT_USERS);
+    const existing = accountUserRowByEmail_(email);
+    const now = new Date().toISOString();
+    if (existing) {
+      sheet.getRange(existing.row, 3).setValue(fullName);
+      sheet.getRange(existing.row, 7, 1, 2).setValues([['TRUE', 'TRUE']]);
+      sheet.getRange(existing.row, 12).setValue(now);
+      return {
+        ok: true,
+        data: { userId: String(existing.values[0]), email: email, fullName: fullName },
+      };
+    }
+    sheet.appendRow([
+      proposedId, accountSheetText_(email, 254), accountSheetText_(fullName, 60), '', '', '', 'TRUE', 'TRUE', '', '', now, now, '',
+    ]);
+    accountAppendHistory_(proposedId, 'Account created', 'Google sign-in');
+    return { ok: true, data: { userId: proposedId, email: email, fullName: fullName } };
+  } finally {
+    lock.releaseLock();
+  }
+}
+
+function handleAccountCreateSession_(payload, clientIp) {
+  checkRateLimit_('acct_session_' + clientIp, 15, 600);
+  const userId = String(payload.userId || '');
+  const tokenHash = String(payload.sessionHash || '').toLowerCase();
+  const provider = String(payload.provider || '') === 'Google' ? 'Google' : 'Email';
+  if (!/^[a-f0-9]{64}$/.test(tokenHash)) throw userError_('Account session is invalid.');
+  const user = accountUserRowById_(userId);
+  if (!user) throw userError_('Account could not be found.');
+  const sessionId = 'SES-' + generateRandomHex_(12);
+  const now = new Date();
+  const expires = new Date(now.getTime() + 14 * 24 * 60 * 60 * 1000);
+  const device = String(payload.device || 'Unknown device').replace(/[<>\r\n]/g, '').slice(0, 120);
+  const location = String(payload.location || 'Unknown location').replace(/[<>\r\n]/g, '').slice(0, 80);
+  accountSheet_(SHEET_NAMES.ACCOUNT_SESSIONS).appendRow([
+    tokenHash, sessionId, userId, device, location, now.toISOString(),
+    now.toISOString(), expires.toISOString(), '', provider,
+  ]);
+  accountAppendHistory_(userId, 'Signed in', provider + ' sign-in');
+  return {
+    ok: true,
+    data: {
+      userId: userId,
+      email: String(user.values[1]),
+      fullName: String(user.values[2]),
+      provider: provider,
+    },
+  };
+}
+
+function handleAccountGetSession_(token) {
+  const session = accountSessionRecord_(token, true);
+  return { ok: true, data: { session: session ? accountPublicSession_(session) : null } };
+}
+
+function handleAccountSignOut_(token) {
+  const session = accountSessionRecord_(token, false);
+  if (session) accountSheet_(SHEET_NAMES.ACCOUNT_SESSIONS).getRange(session.row, 9).setValue(new Date().toISOString());
+  return { ok: true };
+}
+
+function handleAccountGetProfile_(token) {
+  const session = requireAccountSession_(token);
+  return { ok: true, data: accountPublicProfile_(session.user, session.provider) };
+}
+
+function handleAccountSaveProfile_(token, payload) {
+  const session = requireAccountSession_(token);
+  const fullName = String(payload.fullName || '').trim().replace(/\s+/g, ' ');
+  const phone = String(payload.phone || '').trim();
+  const ign = String(payload.ign || '').trim();
+  const uid = String(payload.uid || '').trim();
+  if (fullName.length < 2 || fullName.length > 60) throw userError_('Full name must be 2 to 60 characters.');
+  if (phone && !/^01\d{9}$/.test(phone)) throw userError_('Phone must use 01 followed by 9 digits.');
+  if (ign && (ign.length < 3 || ign.length > 40)) throw userError_('IGN must be 3 to 40 characters.');
+  if (uid && !/^\d{8,12}$/.test(uid)) throw userError_('UID must use 8 to 12 digits.');
+  const sheet = accountSheet_(SHEET_NAMES.ACCOUNT_USERS);
+  sheet.getRange(session.user.row, 3, 1, 4).setValues([
+    [accountSheetText_(fullName, 60), accountSheetText_(phone, 20), accountSheetText_(ign, 40), accountSheetText_(uid, 12)],
+  ]);
+  sheet.getRange(session.user.row, 12).setValue(new Date().toISOString());
+  accountAppendHistory_(session.userId, 'Profile updated', 'Account profile details were saved');
+  const updated = accountUserRowById_(session.userId);
+  return { ok: true, data: accountPublicProfile_(updated, session.provider) };
+}
+
+function handleAccountListTeams_(token) {
+  const session = requireAccountSession_(token);
+  const rows = accountSheet_(SHEET_NAMES.ACCOUNT_TEAMS).getDataRange().getValues();
+  const teams = [];
+  for (let i = 1; i < rows.length; i++) {
+    if (String(rows[i][1]) !== session.userId || rows[i][5]) continue;
+    const team = safeJsonParse_(String(rows[i][2] || ''), null);
+    if (team && typeof team === 'object') teams.push(team);
+  }
+  return { ok: true, data: teams };
+}
+
+function handleAccountSaveTeam_(token, payload) {
+  const session = requireAccountSession_(token);
+  const id = String(payload.id || ('TEAM-' + generateRandomHex_(12)));
+  const name = String(payload.name || '').trim().replace(/\s+/g, ' ');
+  const leaderName = String(session.user.values[2] || '').trim();
+  const leaderUid = String(payload.leaderUid || '').trim();
+  const players = Array.isArray(payload.players) ? payload.players : [];
+  const substituteInput = payload.substitute && typeof payload.substitute === 'object'
+    ? payload.substitute
+    : null;
+  if (!/^[A-Za-z0-9_-]{8,80}$/.test(id)) throw userError_('Team identifier is invalid.');
+  if (name.length < 3 || name.length > 40) throw userError_('Team name must be 3 to 40 characters.');
+  if (leaderName.length < 2 || leaderName.length > 60 || !/^\d{8,12}$/.test(leaderUid)) {
+    throw userError_('Leader details are invalid.');
+  }
+  if (players.length !== 3) throw userError_('A team must contain exactly three additional players.');
+  const cleanPlayers = players.map(function (player) {
+    const playerName = String(player && player.name || '').trim().replace(/\s+/g, ' ');
+    const playerUid = String(player && player.uid || '').trim();
+    if (playerName.length < 2 || playerName.length > 40 || !/^\d{8,12}$/.test(playerUid)) {
+      throw userError_('Every player needs a valid name and 8 to 12 digit UID.');
+    }
+    return { name: playerName, uid: playerUid };
+  });
+  let substitute = null;
+  if (substituteInput) {
+    const substituteName = String(substituteInput.name || '').trim().replace(/\s+/g, ' ');
+    const substituteUid = String(substituteInput.uid || '').trim();
+    if (substituteName.length < 2 || substituteName.length > 40 || !/^\d{8,12}$/.test(substituteUid)) {
+      throw userError_('Substitute name and UID must both be valid.');
+    }
+    substitute = { name: substituteName, uid: substituteUid };
+  }
+  const uids = [leaderUid].concat(cleanPlayers.map(function (player) { return player.uid; }));
+  if (substitute) uids.push(substitute.uid);
+  if (new Set(uids).size !== uids.length) throw userError_('Each player must have a different UID.');
+  const team = { id: id, name: name, leaderName: leaderName, leaderUid: leaderUid, players: cleanPlayers, substitute: substitute };
+  const sheet = accountSheet_(SHEET_NAMES.ACCOUNT_TEAMS);
+  const rows = sheet.getDataRange().getValues();
+  let targetRow = 0;
+  for (let i = 1; i < rows.length; i++) {
+    if (String(rows[i][0]) === id) {
+      if (String(rows[i][1]) !== session.userId || rows[i][5]) throw userError_('The team could not be found.');
+      targetRow = i + 1;
+      break;
+    }
+  }
+  const now = new Date().toISOString();
+  if (targetRow) {
+    sheet.getRange(targetRow, 3, 1, 3).setValues([[JSON.stringify(team), rows[targetRow - 1][3], now]]);
+  } else {
+    sheet.appendRow([id, session.userId, JSON.stringify(team), now, now, '']);
+  }
+  accountAppendHistory_(session.userId, targetRow ? 'Team updated' : 'Team created', name);
+  return { ok: true, data: team };
+}
+
+function handleAccountDeleteTeam_(token, payload) {
+  const session = requireAccountSession_(token);
+  const id = String(payload.teamId || '');
+  const sheet = accountSheet_(SHEET_NAMES.ACCOUNT_TEAMS);
+  const rows = sheet.getDataRange().getValues();
+  for (let i = 1; i < rows.length; i++) {
+    if (String(rows[i][0]) !== id || String(rows[i][1]) !== session.userId || rows[i][5]) continue;
+    const team = safeJsonParse_(String(rows[i][2] || ''), {});
+    sheet.getRange(i + 1, 3, 1, 4).setValues([['', rows[i][3], rows[i][4], new Date().toISOString()]]);
+    accountAppendHistory_(session.userId, 'Team deleted', String(team.name || ''));
+    return { ok: true };
+  }
+  throw userError_('The team could not be found.');
+}
+
+function handleAccountListRegistrations_(token) {
+  const session = requireAccountSession_(token);
+  const ss = SpreadsheetApp.getActiveSpreadsheet();
+  const registrationSheet = ss.getSheetByName(SHEET_NAMES.REGISTRATIONS);
+  const paymentSheet = ss.getSheetByName(SHEET_NAMES.PAYMENTS);
+  ensureAccountRegistrationColumn_(registrationSheet);
+  const registrations = registrationSheet.getDataRange().getValues();
+  const payments = paymentSheet.getDataRange().getValues();
+  const tournamentName = String(getConfigMap_().tournament_name || 'Tournament');
+  const leaderboard = readLeaderboardData_(false).modes;
+  const paymentsByRegistration = {};
+  for (let i = 1; i < payments.length; i++) {
+    paymentsByRegistration[String(payments[i][1])] = String(payments[i][6] || 'NONE').toUpperCase();
+  }
+  const output = [];
+  for (let i = 1; i < registrations.length; i++) {
+    const row = registrations[i];
+    if (String(row[13] || '') !== session.userId) continue;
+    const paymentStatus = paymentsByRegistration[String(row[0])] || 'NONE';
+    const status = String(row[9] || '').toUpperCase();
+    const mode = String(row[2] || 'SOLO').toUpperCase();
+    output.push({
+      id: String(row[0]),
+      tournament: tournamentName,
+      mode: mode,
+      team: String(row[3] || ''),
+      registrationStatus: status === 'REJECTED' ? 'CANCELLED' : 'ACTIVE',
+      paymentStatus: ['APPROVED', 'PENDING', 'REJECTED'].includes(paymentStatus) ? paymentStatus : 'NONE',
+      slotNumber: '',
+      nextMatch: '',
+      totalPoints: accountRegistrationPoints_(leaderboard[mode], String(row[0])),
+    });
+  }
+  return { ok: true, data: output };
+}
+
+function accountRegistrationPoints_(modeData, registrationId) {
+  if (!modeData) return 0;
+  const entry = modeData.entries.find(function (item) {
+    return String(item.registrationId) === registrationId;
+  });
+  if (!entry) return 0;
+  const scoring = modeData.scoring;
+  let total = 0;
+  modeData.results.forEach(function (result) {
+    if (String(result.entryId) !== String(entry.entryId)) return;
+    const kills = Array.isArray(result.kills) ? result.kills.reduce(function (sum, value) {
+      return sum + Math.max(0, Math.floor(Number(value) || 0));
+    }, 0) : 0;
+    const placementIndex = Math.max(0, Number(result.placement) - 1);
+    const placementPoints = Number(scoring.placementPoints[placementIndex]) || 0;
+    const bonus = Number(result.placement) === 1 ? Number(scoring.booyahBonus) || 0 : 0;
+    total += placementPoints + kills * (Number(scoring.killPoint) || 0) +
+      bonus - (Number(scoring.penalty) || 0);
+  });
+  return Math.round(total * 100) / 100;
+}
+
+function handleAccountListHistory_(token) {
+  const session = requireAccountSession_(token);
+  const rows = accountSheet_(SHEET_NAMES.ACCOUNT_HISTORY).getDataRange().getValues();
+  const output = [];
+  for (let i = rows.length - 1; i > 0 && output.length < 100; i--) {
+    if (String(rows[i][1]) !== session.userId) continue;
+    output.push({
+      id: String(rows[i][0]),
+      title: String(rows[i][2] || ''),
+      detail: String(rows[i][3] || ''),
+      date: String(rows[i][4] || ''),
+    });
+  }
+  return { ok: true, data: output };
+}
+
+function accountDeviceSessions_(userId, currentHash) {
+  const rows = accountSheet_(SHEET_NAMES.ACCOUNT_SESSIONS).getDataRange().getValues();
+  const output = [];
+  for (let i = 1; i < rows.length; i++) {
+    const row = rows[i];
+    if (String(row[2]) !== userId || row[8]) continue;
+    const expiry = Date.parse(String(row[7] || ''));
+    if (!Number.isFinite(expiry) || expiry <= Date.now()) continue;
+    output.push({
+      id: String(row[1]),
+      device: String(row[3] || 'Unknown device'),
+      location: String(row[4] || 'Unknown location'),
+      lastActive: String(row[6] || ''),
+      current: String(row[0]) === currentHash,
+    });
+  }
+  return output.sort(function (a, b) { return b.lastActive.localeCompare(a.lastActive); });
+}
+
+function handleAccountListSessions_(token) {
+  const session = requireAccountSession_(token);
+  return { ok: true, data: accountDeviceSessions_(session.userId, session.sessionHash) };
+}
+
+function handleAccountSignOutOtherDevices_(token) {
+  const session = requireAccountSession_(token);
+  const sheet = accountSheet_(SHEET_NAMES.ACCOUNT_SESSIONS);
+  const rows = sheet.getDataRange().getValues();
+  const now = new Date().toISOString();
+  for (let i = 1; i < rows.length; i++) {
+    if (String(rows[i][2]) === session.userId && String(rows[i][0]) !== session.sessionHash && !rows[i][8]) {
+      sheet.getRange(i + 1, 9).setValue(now);
+    }
+  }
+  return { ok: true, data: accountDeviceSessions_(session.userId, session.sessionHash) };
+}
+
+function handleAccountUpdatePassword_(token, payload) {
+  const credentials = accountValidatePasswordRecord_(payload);
+  const lock = LockService.getScriptLock();
+  if (!lock.tryLock(15000)) throw userError_('Account service is busy. Please try again.');
+  try {
+    const session = requireAccountSession_(token);
+    const sheet = accountSheet_(SHEET_NAMES.ACCOUNT_USERS);
+    sheet.getRange(session.user.row, 9, 1, 2).setValues([[credentials.passwordHash, credentials.passwordSalt]]);
+    sheet.getRange(session.user.row, 12).setValue(new Date().toISOString());
+    const sessions = accountSheet_(SHEET_NAMES.ACCOUNT_SESSIONS);
+    const rows = sessions.getDataRange().getValues();
+    const now = new Date().toISOString();
+    for (let i = 1; i < rows.length; i++) {
+      if (String(rows[i][2]) === session.userId && String(rows[i][0]) !== session.sessionHash && !rows[i][8]) {
+        sessions.getRange(i + 1, 9).setValue(now);
+      }
+    }
+    accountAppendHistory_(session.userId, 'Password changed', 'Password credential updated');
+    return { ok: true };
+  } finally {
+    lock.releaseLock();
+  }
+}
+
+function handleAccountDelete_(token, payload) {
+  const lock = LockService.getScriptLock();
+  if (!lock.tryLock(15000)) throw userError_('Account service is busy. Please try again.');
+  try {
+    const session = requireAccountSession_(token);
+    const typedName = String(payload.typedName || '').trim().toLowerCase();
+    if (typedName !== String(session.user.values[2] || '').trim().toLowerCase()) {
+      throw userError_('The confirmation name does not match.');
+    }
+    const now = new Date().toISOString();
+    const users = accountSheet_(SHEET_NAMES.ACCOUNT_USERS);
+    users.getRange(session.user.row, 2, 1, 11).setValues([[
+      'deleted+' + session.userId + '@deleted.invalid', 'Deleted account',
+      '', '', '', 'FALSE', 'FALSE', '', '', session.user.values[10], now,
+    ]]);
+    users.getRange(session.user.row, 13).setValue(now);
+    const teams = accountSheet_(SHEET_NAMES.ACCOUNT_TEAMS);
+    const teamRows = teams.getDataRange().getValues();
+    for (let i = teamRows.length - 1; i > 0; i--) {
+      if (String(teamRows[i][1]) === session.userId) teams.deleteRow(i + 1);
+    }
+    const history = accountSheet_(SHEET_NAMES.ACCOUNT_HISTORY);
+    const historyRows = history.getDataRange().getValues();
+    for (let i = historyRows.length - 1; i > 0; i--) {
+      if (String(historyRows[i][1]) === session.userId) history.deleteRow(i + 1);
+    }
+    const sessions = accountSheet_(SHEET_NAMES.ACCOUNT_SESSIONS);
+    const sessionRows = sessions.getDataRange().getValues();
+    for (let i = 1; i < sessionRows.length; i++) {
+      if (String(sessionRows[i][2]) === session.userId && !sessionRows[i][8]) {
+        sessions.getRange(i + 1, 9).setValue(now);
+      }
+    }
+    return { ok: true };
+  } finally {
+    lock.releaseLock();
+  }
+}
+
+function handleAccountRequestPasswordReset_(payload, clientIp) {
+  checkRateLimit_('acct_reset_request_' + clientIp, 5, 600);
+  const email = String(payload.email || '').trim().toLowerCase();
+  const tokenHash = String(payload.tokenHash || '').toLowerCase();
+  const resetUrl = String(payload.resetUrl || '');
+  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) || !/^[a-f0-9]{64}$/.test(tokenHash)) {
+    throw userError_('Password reset request is invalid.');
+  }
+  if (!/^https:\/\/[^/?#]+\/reset-password\?token=[a-f0-9]{64}$/i.test(resetUrl)) {
+    throw userError_('Password reset link is invalid.');
+  }
+  const user = accountUserRowByEmail_(email);
+  if (!user) return { ok: true };
+  const resetSheet = accountSheet_(SHEET_NAMES.ACCOUNT_RESETS);
+  const resetRows = resetSheet.getDataRange().getValues();
+  const nowMs = Date.now();
+  for (let i = 1; i < resetRows.length; i++) {
+    if (String(resetRows[i][1]) === String(user.values[0]) && !resetRows[i][3]) {
+      const created = Date.parse(String(resetRows[i][4] || ''));
+      if (Number.isFinite(created) && nowMs - created < 60 * 1000) return { ok: true };
+      resetSheet.getRange(i + 1, 4).setValue(new Date().toISOString());
+    }
+  }
+  const now = new Date();
+  const expires = new Date(now.getTime() + 30 * 60 * 1000);
+  resetSheet.appendRow([tokenHash, String(user.values[0]), expires.toISOString(), '', now.toISOString()]);
+  try {
+    MailApp.sendEmail({
+      to: email,
+      subject: 'Reset your Baliadangi BOOYAH account password',
+      body: 'Use this one-time link within 30 minutes to reset your password:\n\n' + resetUrl +
+        '\n\nIf you did not request this, you can ignore this email.',
+      name: 'Baliadangi BOOYAH Community',
+    });
+  } catch (error) {
+    Logger.log('Account password reset email failed for an account: ' + String(error));
+    throw userError_('Password reset email could not be sent. Please contact the organizer.');
+  }
+  return { ok: true };
+}
+
+function handleAccountResetPassword_(payload, clientIp) {
+  checkRateLimit_('acct_reset_complete_' + clientIp, 10, 600);
+  const tokenHash = String(payload.tokenHash || '').toLowerCase();
+  const credentials = accountValidatePasswordRecord_(payload);
+  if (!/^[a-f0-9]{64}$/.test(tokenHash)) throw userError_('Password reset link is invalid or expired.');
+  const lock = LockService.getScriptLock();
+  if (!lock.tryLock(15000)) throw userError_('Account service is busy. Please try again.');
+  try {
+    const sheet = accountSheet_(SHEET_NAMES.ACCOUNT_RESETS);
+    const rows = sheet.getDataRange().getValues();
+    for (let i = 1; i < rows.length; i++) {
+      if (String(rows[i][0]) !== tokenHash || rows[i][3]) continue;
+      const expiry = Date.parse(String(rows[i][2] || ''));
+      if (!Number.isFinite(expiry) || expiry <= Date.now()) break;
+      const user = accountUserRowById_(String(rows[i][1]));
+      if (!user) break;
+      const now = new Date().toISOString();
+      accountSheet_(SHEET_NAMES.ACCOUNT_USERS).getRange(user.row, 9, 1, 2).setValues([
+        [credentials.passwordHash, credentials.passwordSalt],
+      ]);
+      accountSheet_(SHEET_NAMES.ACCOUNT_USERS).getRange(user.row, 12).setValue(now);
+      sheet.getRange(i + 1, 4).setValue(now);
+      const sessions = accountSheet_(SHEET_NAMES.ACCOUNT_SESSIONS);
+      const sessionRows = sessions.getDataRange().getValues();
+      for (let j = 1; j < sessionRows.length; j++) {
+        if (String(sessionRows[j][2]) === String(rows[i][1]) && !sessionRows[j][8]) {
+          sessions.getRange(j + 1, 9).setValue(now);
+        }
+      }
+      accountAppendHistory_(String(rows[i][1]), 'Password reset', 'Password updated using a reset link');
+      return { ok: true };
+    }
+    throw userError_('Password reset link is invalid or expired.');
+  } finally {
+    lock.releaseLock();
+  }
 }
 
 function handlePublicGetConfig_() {
@@ -765,7 +1488,7 @@ function registrationFailures_(issues) {
   };
 }
 
-function handlePublicRegister_(payload, clientIp) {
+function handlePublicRegister_(payload, clientIp, accountToken) {
   checkRateLimit_('reg_' + clientIp, 10, 600);
 
   const lock = LockService.getScriptLock();
@@ -975,14 +1698,16 @@ function handlePublicRegister_(payload, clientIp) {
     const rawTeamCode = generateTeamCode_();
     const teamCodeHash = sha256Hex_(rawTeamCode);
     const now = new Date().toISOString();
+    ensureAccountRegistrationColumn_(regSheet);
+    const accountSession = accountToken ? accountSessionRecord_(accountToken, false) : null;
 
-    const teamCodeColumn = HEADERS[SHEET_NAMES.REGISTRATIONS].length;
+    const teamCodeColumn = HEADERS[SHEET_NAMES.REGISTRATIONS].length - 1;
     const teamCodeHeader = regSheet.getRange(1, teamCodeColumn);
     if (String(teamCodeHeader.getValue()).trim() !== 'team_code') {
       teamCodeHeader.setValue('team_code');
     }
 
-    setNextRowTextFormats_(regSheet, [2, 4, 5, 6, 7, 8, 9, 13]);
+    setNextRowTextFormats_(regSheet, [2, 4, 5, 6, 7, 8, 9, 13, 14]);
     regSheet.appendRow([
       registrationId,
       teamCodeHash,
@@ -997,6 +1722,7 @@ function handlePublicRegister_(payload, clientIp) {
       now,
       now,
       rawTeamCode,
+      accountSession ? accountSession.userId : '',
     ]);
 
     setNextRowTextFormats_(paySheet, [4, 5]);
