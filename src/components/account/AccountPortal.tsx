@@ -621,12 +621,15 @@ export function AccountPortal({ page }: { page: AccountPageKey }) {
       </div>
       <section className={styles.authCard}>
         {page === 'signin' && signinNotice && <div className={styles.infoNotice} role="status">{t(signinNotice)}</div>}
-        <form action="/api/account/google" method="get">
-          <button type="submit" className={styles.googleButton} disabled={saving}>
-            <span className={styles.googleG} aria-hidden="true">G</span>
-            {t('Continue with Google')}
-          </button>
-        </form>
+        <button
+          type="button"
+          className={styles.googleButton}
+          disabled={saving}
+          onClick={() => window.location.assign(new URL('/api/account/google', window.location.origin).href)}
+        >
+          <span className={styles.googleG} aria-hidden="true">G</span>
+          {t('Continue with Google')}
+        </button>
         <div className={styles.divider}><span>{t('OR')}</span></div>
         <form className={styles.form} onSubmit={(event) => { event.preventDefault(); void beginAuth(); }} noValidate>
           {page === 'signup' && field('Full name', auth.fullName, (value) => handleAuthChange('fullName', value), authErrors.fullName, { autoComplete: 'name' })}
