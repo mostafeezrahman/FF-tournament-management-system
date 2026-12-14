@@ -1123,18 +1123,11 @@
   background: #f4f4f5;
 }
 
-.googleG {
-  display: inline-flex;
+.googleLogo {
+  display: block;
   width: 20px;
   height: 20px;
-  align-items: center;
-  justify-content: center;
-  border-radius: 50%;
-  background: #fff;
-  color: #4285f4;
-  font-family: Arial, sans-serif;
-  font-size: 16px;
-  font-weight: 700;
+  flex: 0 0 auto;
 }
 
 .divider {

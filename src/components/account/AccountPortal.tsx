@@ -1,6 +1,7 @@
 'use client';
 
 import Link from 'next/link';
+import Image from 'next/image';
 import { useRouter } from 'next/navigation';
 import {
   ArrowRight, ChevronRight, CircleUserRound,
@@ -13,7 +14,7 @@ import { usePublicLocale } from '@/components/PublicLocaleProvider';
 import { safeAccountReturnPath } from '@/lib/account/returnTo';
 import { formatDhakaDateTime } from '@/lib/timeline';
 import {
-  changePassword, deleteAccount, deleteTeam, getProfile, getSession,
+  changePassword, deleteAccount, deleteTeam, getProfile, getSession, prefetchAccountData,
   listRegistrations, listSessions, listTeams, saveProfile, saveTeam,
   requestPasswordReset, resetPassword, signInWithEmail, signOutOtherDevices, signUpWithEmail,
   type AccountDeviceSession, type AccountPageKey,
@@ -37,6 +38,19 @@ const publicAccountPages = new Set<AccountPageKey>(['signup', 'signin', 'reset-p
 
 const playerNames = ['Player 2 name', 'Player 3 name', 'Player 4 name'] as const;
 const playerUids = ['Player 2 UID', 'Player 3 UID', 'Player 4 UID'] as const;
+
+function GoogleLogo() {
+  return (
+    <Image
+      src="/images/logos/google-logo.jpg"
+      alt=""
+      width={20}
+      height={20}
+      className={styles.googleLogo}
+      aria-hidden="true"
+    />
+  );
+}
 
 function defaultTeamForm(profile: AccountProfile | null) {
   return {
@@ -172,6 +186,7 @@ export function AccountPortal({ page }: { page: AccountPageKey }) {
       if (nextRegistrations) setRegistrations(nextRegistrations);
       if (nextSessions) setDeviceSessions(nextSessions);
       setLoading(false);
+      void prefetchAccountData();
     });
     return () => { active = false; };
   }, [isPublicPage, page, router, loadAccount, loadAttempt]);
@@ -577,7 +592,14 @@ export function AccountPortal({ page }: { page: AccountPageKey }) {
     <div className={styles.accountLayout}>
       <nav className={styles.accountSideNav} aria-label={t('Account settings')}>
         {accountNavigation.map(({ href, label, Icon }) => (
-          <Link key={href} href={href} aria-current={page === href.slice(1) ? 'page' : undefined} className={`${styles.sideLink} ${page === href.slice(1) ? styles.sideLinkActive : ''}`}>
+          <Link
+            key={href}
+            href={href}
+            aria-current={page === href.slice(1) ? 'page' : undefined}
+            className={`${styles.sideLink} ${page === href.slice(1) ? styles.sideLinkActive : ''}`}
+            onMouseEnter={() => { void prefetchAccountData(); }}
+            onFocus={() => { void prefetchAccountData(); }}
+          >
             <Icon size={17} aria-hidden="true" />
             <span>{t(label)}</span>
             <ChevronRight className={styles.sideChevron} size={14} aria-hidden="true" />
@@ -654,7 +676,7 @@ export function AccountPortal({ page }: { page: AccountPageKey }) {
             window.location.assign(destination.href);
           }}
         >
-          <span className={styles.googleG} aria-hidden="true">G</span>
+          <GoogleLogo />
           {t('Continue with Google')}
         </button>
         <div className={styles.divider}><span>{t('OR')}</span></div>
@@ -840,7 +862,7 @@ export function AccountPortal({ page }: { page: AccountPageKey }) {
       <section className={styles.panel}>
         <div className={styles.sectionHeading}><div><h2>{t('Sign-in methods')}</h2><p>{t('Account')}</p></div></div>
         <div className={styles.methodList}>
-          <div className={styles.methodRow}><span className={styles.methodIcon}><span className={styles.googleG}>G</span></span><div><strong>{t('Google account')}</strong><p>{profile?.googleLinked ? t('Google account linked') : t('Google account not linked')}</p></div>{statusChip(profile?.googleLinked ? 'Verified' : 'Pending', profile?.googleLinked ? 'success' : 'neutral')}</div>
+          <div className={styles.methodRow}><span className={styles.methodIcon}><GoogleLogo /></span><div><strong>{t('Google account')}</strong><p>{profile?.googleLinked ? t('Google account linked') : t('Google account not linked')}</p></div>{statusChip(profile?.googleLinked ? 'Verified' : 'Pending', profile?.googleLinked ? 'success' : 'neutral')}</div>
           <div className={styles.methodRow}><span className={styles.methodIcon}><Mail size={18} aria-hidden="true" /></span><div><strong>{t('Email and password')}</strong><p>{profile?.email}</p></div>{profile?.passwordSet ? <span className={styles.methodStatus}>{t('Active')}</span> : <button type="button" className={styles.textButton} onClick={() => setAddingPassword(true)}>{t('Add password')}</button>}</div>
         </div>
       </section>

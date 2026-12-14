@@ -86,7 +86,31 @@ export interface AccountSnapshot {
   sessions: AccountDeviceSession[];
 }
 
-let sessionRequest: Promise<AccountSession | null> | null = null;
+const ACCOUNT_CACHE_TTL_MS = 30_000;
+const ACCOUNT_CACHE_ACTIONS = ['getSession', 'getProfile', 'listTeams', 'listRegistrations', 'listSessions'];
+const accountCache = new Map<string, { value: unknown; expiresAt: number }>();
+const accountRequests = new Map<string, Promise<unknown>>();
+const accountCacheVersions = new Map<string, number>();
+
+function accountCacheKey(action: string): string {
+  return `${action}:${accountCacheVersions.get(action) ?? 0}`;
+}
+
+export function clearAccountCache(actions: readonly string[] = ACCOUNT_CACHE_ACTIONS): void {
+  actions.forEach((action) => {
+    const key = accountCacheKey(action);
+    accountCache.delete(key);
+    accountRequests.delete(key);
+    accountCacheVersions.set(action, (accountCacheVersions.get(action) ?? 0) + 1);
+  });
+}
+
+function cacheAccountResponse(action: string, value: unknown): void {
+  accountCache.set(accountCacheKey(action), {
+    value,
+    expiresAt: Date.now() + ACCOUNT_CACHE_TTL_MS,
+  });
+}
 
 async function request<T>(action: string, payload: Record<string, unknown> = {}): Promise<T> {
   const response = await fetch('/api/account', {
@@ -103,15 +127,30 @@ async function request<T>(action: string, payload: Record<string, unknown> = {})
   return result.data as T;
 }
 
+async function requestCached<T>(action: string): Promise<T> {
+  const key = accountCacheKey(action);
+  const cached = accountCache.get(key);
+  if (cached && cached.expiresAt > Date.now()) return cached.value as T;
+  if (cached) accountCache.delete(key);
+
+  const pending = accountRequests.get(key);
+  if (pending) return pending as Promise<T>;
+
+  const requestPromise = request<T>(action)
+    .then((value) => {
+      if (accountCacheKey(action) === key) cacheAccountResponse(action, value);
+      return value;
+    })
+    .finally(() => {
+      accountRequests.delete(key);
+    });
+  accountRequests.set(key, requestPromise);
+  return requestPromise;
+}
+
 export function getSession(): Promise<AccountSession | null> {
-  if (!sessionRequest) {
-    sessionRequest = request<{ session: AccountSession | null }>('getSession')
-      .then((result) => result.session)
-      .finally(() => {
-        sessionRequest = null;
-      });
-  }
-  return sessionRequest;
+  return requestCached<{ session: AccountSession | null }>('getSession')
+    .then((result) => result.session);
 }
 
 export async function signUpWithEmail(
@@ -119,33 +158,43 @@ export async function signUpWithEmail(
   email: string,
   password: string,
 ): Promise<AccountSession> {
-  return request('signUp', { fullName, email, password });
+  const session = await request<AccountSession>('signUp', { fullName, email, password });
+  clearAccountCache();
+  cacheAccountResponse('getSession', { session });
+  return session;
 }
 
 export async function signInWithEmail(email: string, password: string): Promise<AccountSession> {
-  return request('signIn', { email, password });
+  const session = await request<AccountSession>('signIn', { email, password });
+  clearAccountCache();
+  cacheAccountResponse('getSession', { session });
+  return session;
 }
 
 export async function signOut(): Promise<void> {
   await request('signOut');
+  clearAccountCache();
 }
 
 export async function getProfile(): Promise<AccountProfile> {
-  return request('getProfile');
+  return requestCached('getProfile');
 }
 
 export async function saveProfile(
   profile: Pick<AccountProfile, 'fullName' | 'phone' | 'ign' | 'uid'>,
 ): Promise<AccountProfile> {
-  return request('saveProfile', profile);
+  const saved = await request<AccountProfile>('saveProfile', profile);
+  clearAccountCache(['getSession', 'getProfile']);
+  cacheAccountResponse('getProfile', saved);
+  return saved;
 }
 
 export async function listTeams(): Promise<AccountTeam[]> {
-  return request('listTeams');
+  return requestCached('listTeams');
 }
 
 export async function saveTeam(input: TeamInput): Promise<AccountTeam> {
-  return request('saveTeam', {
+  const saved = await request<AccountTeam>('saveTeam', {
     id: input.id,
     name: input.name,
     leaderName: input.leaderName,
@@ -153,14 +202,17 @@ export async function saveTeam(input: TeamInput): Promise<AccountTeam> {
     players: input.players,
     substitute: input.substitute,
   });
+  clearAccountCache(['listTeams']);
+  return saved;
 }
 
 export async function deleteTeam(teamId: string): Promise<void> {
   await request('deleteTeam', { teamId });
+  clearAccountCache(['listTeams']);
 }
 
 export async function listRegistrations(): Promise<AccountRegistration[]> {
-  return request('listRegistrations');
+  return requestCached('listRegistrations');
 }
 
 export async function listHistory(): Promise<AccountHistoryEvent[]> {
@@ -168,19 +220,24 @@ export async function listHistory(): Promise<AccountHistoryEvent[]> {
 }
 
 export async function listSessions(): Promise<AccountDeviceSession[]> {
-  return request('listSessions');
+  return requestCached('listSessions');
 }
 
 export async function signOutOtherDevices(): Promise<AccountDeviceSession[]> {
-  return request('signOutOtherDevices');
+  const sessions = await request<AccountDeviceSession[]>('signOutOtherDevices');
+  clearAccountCache(['listSessions']);
+  cacheAccountResponse('listSessions', sessions);
+  return sessions;
 }
 
 export async function changePassword(currentPassword: string, nextPassword: string): Promise<void> {
   await request('changePassword', { currentPassword, nextPassword });
+  clearAccountCache(['getProfile']);
 }
 
 export async function deleteAccount(typedName: string): Promise<void> {
   await request('deleteAccount', { typedName });
+  clearAccountCache();
 }
 
 export async function requestPasswordReset(email: string): Promise<void> {
@@ -189,4 +246,15 @@ export async function requestPasswordReset(email: string): Promise<void> {
 
 export async function resetPassword(token: string, password: string): Promise<void> {
   await request('resetPassword', { token, password });
+  clearAccountCache();
+}
+
+export async function prefetchAccountData(): Promise<void> {
+  await Promise.allSettled([
+    getSession(),
+    getProfile(),
+    listTeams(),
+    listRegistrations(),
+    listSessions(),
+  ]);
 }

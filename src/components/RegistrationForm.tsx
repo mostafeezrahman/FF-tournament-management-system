@@ -19,6 +19,7 @@ import {
   validateTeamStep,
 } from '@/lib/validation/registration';
 import { PaymentStep } from './PaymentStep';
+import { clearAccountCache } from '@/lib/account/api';
 import { translate } from '@/lib/i18n';
 import { usePublicLocale } from './PublicLocaleProvider';
 
@@ -738,6 +739,7 @@ export function RegistrationForm({ config }: { config: PublicTournamentConfig })
           'Your registration was received, but a Team Code was not returned. Do not submit again; please contact the organizer.'
         );
       } else {
+        clearAccountCache(['listRegistrations']);
         const newReceipt: RegistrationReceipt = {
           ...result.data,
           teamCode: result.data.teamCode.trim(),

@@ -4,7 +4,7 @@ import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
 import { useEffect, useRef, useState } from 'react';
 import { ChevronDown, KeyRound, LogOut, UserPlus } from 'lucide-react';
-import { getSession, signOut, type AccountSession } from '@/lib/account/api';
+import { getSession, prefetchAccountData, signOut, type AccountSession } from '@/lib/account/api';
 import { accountText } from '@/lib/account/messages';
 import { usePublicLocale } from '@/components/PublicLocaleProvider';
 import styles from '@/components/Navbar.module.css';
@@ -154,6 +154,8 @@ export function AccountNavActions() {
                   href={href}
                   role="menuitem"
                   onClick={() => setMenuOpen(false)}
+                  onMouseEnter={() => { void prefetchAccountData(); }}
+                  onFocus={() => { void prefetchAccountData(); }}
                   className={styles.accountMenuLink}
                 >
                   {text(label)}
