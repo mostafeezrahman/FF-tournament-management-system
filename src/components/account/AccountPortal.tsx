@@ -11,6 +11,7 @@ import { useCallback, useEffect, useState, type FormEvent, type ReactNode } from
 import { Navbar } from '@/components/Navbar';
 import { usePublicLocale } from '@/components/PublicLocaleProvider';
 import { safeAccountReturnPath } from '@/lib/account/returnTo';
+import { formatDhakaDateTime } from '@/lib/timeline';
 import {
   changePassword, deleteAccount, deleteTeam, getProfile, getSession,
   listRegistrations, listSessions, listTeams, saveProfile, saveTeam,
@@ -115,7 +116,7 @@ export function AccountPortal({ page }: { page: AccountPageKey }) {
   const loadAccount = useCallback(async () => {
     const needsProfile = ['profile', 'team', 'settings'].includes(page);
     const needsTeams = page === 'team' || page === 'tournaments';
-    const needsRegistrations = page === 'tournaments' || page === 'settings';
+    const needsRegistrations = page === 'team' || page === 'tournaments' || page === 'settings';
     const needsSessions = page === 'settings';
     const [nextProfile, nextTeams, nextRegistrations, nextSessions] = await Promise.all([
       needsProfile ? getProfile() : Promise.resolve(null),
@@ -695,18 +696,6 @@ export function AccountPortal({ page }: { page: AccountPageKey }) {
               readOnly: true,
               hint: 'Email cannot be changed here.',
             })}
-            {field('Nagad / bKash phone', profileForm.phone, (value) => {
-              setProfileForm((current) => ({ ...current, phone: value }));
-              setProfileErrors((current) => ({ ...current, phone: validatePhone(value) }));
-            }, profileErrors.phone, { type: 'tel', hint: 'Use a Bangladesh mobile number like 01XXXXXXXXX.' })}
-            {field('Free Fire IGN', profileForm.ign, (value) => {
-              setProfileForm((current) => ({ ...current, ign: value }));
-              setProfileErrors((current) => ({ ...current, ign: validateIgn(value) }));
-            }, profileErrors.ign, { hint: 'Copy it exactly from the game.' })}
-            {field('Free Fire UID', profileForm.uid, (value) => {
-              setProfileForm((current) => ({ ...current, uid: value }));
-              setProfileErrors((current) => ({ ...current, uid: validateUid(value) }));
-            }, profileErrors.uid)}
             <div className={styles.formActions}><button type="submit" className={styles.primaryButton} disabled={saving}>{saving ? t('Loading...') : t('Save changes')}</button></div>
           </form>
         </section>
@@ -715,7 +704,7 @@ export function AccountPortal({ page }: { page: AccountPageKey }) {
   };
 
   function paymentChip(registration: AccountRegistration) {
-    if (registration.paymentStatus === 'APPROVED') return statusChip('Approved · {slot}', 'success', { slot: registration.slotNumber || '—' });
+    if (registration.paymentStatus === 'APPROVED') return statusChip('Approved', 'success');
     if (registration.paymentStatus === 'PENDING') return statusChip('Not approved yet, under review', 'warning');
     if (registration.paymentStatus === 'REJECTED') return statusChip('Rejected', 'danger');
     return statusChip('No payment', 'neutral');
@@ -725,10 +714,12 @@ export function AccountPortal({ page }: { page: AccountPageKey }) {
     <>
       {!editingTeam && (
         <div className={styles.sectionHeading}>
-          <div><h2>{t('My Team')}</h2><p>{teams.length ? `${teams.length} ${t('Team')}` : t('No teams yet')}</p></div>
-          <button type="button" className={styles.primaryButton} onClick={() => { setTeamForm(defaultTeamForm(profile)); setTeamErrors({}); setEditingTeam(true); }}>
-            <Plus size={17} aria-hidden="true" />{t('Create team')}
-          </button>
+          <div><h2>{t('My Team')}</h2><p>{registrations.length ? `${registrations.length} ${t('Registered teams')}` : teams.length ? `${teams.length} ${t('Team')}` : t('No teams yet')}</p></div>
+          {!registrations.length && (
+            <button type="button" className={styles.primaryButton} onClick={() => { setTeamForm(defaultTeamForm(profile)); setTeamErrors({}); setEditingTeam(true); }}>
+              <Plus size={17} aria-hidden="true" />{t('Create team')}
+            </button>
+          )}
         </div>
       )}
       {editingTeam ? (
@@ -757,26 +748,63 @@ export function AccountPortal({ page }: { page: AccountPageKey }) {
             <div className={styles.formActions}><button type="submit" className={styles.primaryButton} disabled={saving}>{saving ? t('Loading...') : t('Save team')}</button></div>
           </form>
         </section>
-      ) : teams.length ? (
-        <div className={styles.teamGrid}>
-          {teams.map((team) => (
-            <article className={styles.teamCard} key={team.id}>
-              <div className={styles.teamCardHeader}><span className={styles.teamMark}><Users size={20} aria-hidden="true" /></span><span className={styles.teamMemberCount}>{team.players.length + 1 + Number(Boolean(team.substitute))} {t('Team')}</span></div>
-              <h3>{team.name}</h3>
-              <ul className={styles.roster}>
-                <RosterMember name={team.leaderName} uid={team.leaderUid} label={t('Leader: you')} />
-                {team.players.map((player, index) => <RosterMember key={player.uid} name={player.name} uid={player.uid} label={`${t('Player')} ${index + 2}`} />)}
-                {team.substitute && <RosterMember name={team.substitute.name} uid={team.substitute.uid} label={t('Optional substitute')} />}
-              </ul>
-              <div className={styles.teamActions}>
-                <button type="button" className={styles.secondaryButton} onClick={() => { setTeamForm(teamToForm(team)); setTeamErrors({}); setEditingTeam(true); }}>{t('Edit')}</button>
-                <button type="button" className={styles.dangerButton} onClick={() => { setSelectedTeam(team); setModal('team-delete'); }}><Trash2 size={15} aria-hidden="true" />{t('Delete')}</button>
-              </div>
-            </article>
-          ))}
-        </div>
       ) : (
-        <EmptyState title={t('No teams yet')} description={t('Create a team or register for a tournament to get started.')} action={<button className={styles.primaryButton} type="button" onClick={() => { setTeamForm(defaultTeamForm(profile)); setTeamErrors({}); setEditingTeam(true); }}><Plus size={17} aria-hidden="true" />{t('Create team')}</button>} />
+        <>
+          {registrations.length > 0 && (
+            <div className={styles.registrationList}>
+              {registrations.map((registration) => (
+                <article key={registration.id} className={styles.registrationCard}>
+                  <div className={styles.registrationTop}>
+                    <span className={styles.tournamentIcon}><Trophy size={20} aria-hidden="true" /></span>
+                    <div className={styles.registrationTitle}>
+                      <h3>{registration.team}</h3>
+                      <p>{registration.tournament} · {registration.mode}</p>
+                    </div>
+                  </div>
+                  {registration.leaderName && <p>{t('Captain')}: {registration.leaderName}</p>}
+                  <ul className={styles.roster}>
+                    {(registration.players ?? []).map((player, index) => (
+                      <RosterMember
+                        key={`${player.uid}-${index}`}
+                        name={player.name}
+                        uid={player.uid}
+                        label={`${t('Player')} ${index + 1}`}
+                      />
+                    ))}
+                    {registration.substitute && (
+                      <RosterMember
+                        name={registration.substitute.name}
+                        uid={registration.substitute.uid}
+                        label={t('Optional substitute')}
+                      />
+                    )}
+                  </ul>
+                </article>
+              ))}
+            </div>
+          )}
+          {teams.length > 0 ? (
+            <div className={styles.teamGrid}>
+              {teams.map((team) => (
+                <article className={styles.teamCard} key={team.id}>
+                  <div className={styles.teamCardHeader}><span className={styles.teamMark}><Users size={20} aria-hidden="true" /></span><span className={styles.teamMemberCount}>{team.players.length + 1 + Number(Boolean(team.substitute))} {t('Team')}</span></div>
+                  <h3>{team.name}</h3>
+                  <ul className={styles.roster}>
+                    <RosterMember name={team.leaderName} uid={team.leaderUid} label={t('Leader: you')} />
+                    {team.players.map((player, index) => <RosterMember key={player.uid} name={player.name} uid={player.uid} label={`${t('Player')} ${index + 2}`} />)}
+                    {team.substitute && <RosterMember name={team.substitute.name} uid={team.substitute.uid} label={t('Optional substitute')} />}
+                  </ul>
+                  <div className={styles.teamActions}>
+                    <button type="button" className={styles.secondaryButton} onClick={() => { setTeamForm(teamToForm(team)); setTeamErrors({}); setEditingTeam(true); }}>{t('Edit')}</button>
+                    <button type="button" className={styles.dangerButton} onClick={() => { setSelectedTeam(team); setModal('team-delete'); }}><Trash2 size={15} aria-hidden="true" />{t('Delete')}</button>
+                  </div>
+                </article>
+              ))}
+            </div>
+          ) : registrations.length === 0 ? (
+            <EmptyState title={t('No teams yet')} description={t('Create a team or register for a tournament to get started.')} action={<button className={styles.primaryButton} type="button" onClick={() => { setTeamForm(defaultTeamForm(profile)); setTeamErrors({}); setEditingTeam(true); }}><Plus size={17} aria-hidden="true" />{t('Create team')}</button>} />
+          ) : null}
+        </>
       )}
     </>
   );
@@ -795,8 +823,7 @@ export function AccountPortal({ page }: { page: AccountPageKey }) {
               </div>
               <div className={styles.registrationDetails}>
                 <div><span>{t('Payment')}</span>{paymentChip(registration)}</div>
-                <div><span>{t('Next match')}</span><strong>{registration.nextMatch}</strong></div>
-                <div><span>{t('Slot number')}</span><strong>{registration.slotNumber || '—'}</strong></div>
+                <div><span>{t('Next match')}</span><strong>{registration.nextMatch ? formatDhakaDateTime(registration.nextMatch, locale) || t('Not announced') : t('Not announced')}</strong></div>
               </div>
               <div className={styles.resultsWrap}>
                 <table className={styles.dataTable}><thead><tr><th>{t('Results')}</th><th>{t('Total points')}</th></tr></thead><tbody><tr><td>{registration.tournament} · {registration.mode}</td><td>{registration.totalPoints}</td></tr></tbody></table>

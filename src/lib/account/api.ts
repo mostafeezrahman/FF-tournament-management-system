@@ -52,9 +52,11 @@ export interface AccountRegistration {
   tournament: string;
   mode: 'SOLO' | 'DUO' | 'SQUAD';
   team: string;
+  leaderName?: string;
+  players?: TeamPlayer[];
+  substitute?: TeamPlayer | null;
   registrationStatus: RegistrationStatus;
   paymentStatus: PaymentStatus;
-  slotNumber: string;
   nextMatch: string;
   totalPoints: number;
   accountLabel?: string;

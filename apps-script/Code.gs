@@ -997,7 +997,18 @@ function handleAccountListRegistrations_(token) {
   ensureAccountRegistrationColumn_(registrationSheet);
   const registrations = registrationSheet.getDataRange().getValues();
   const payments = paymentSheet.getDataRange().getValues();
-  const tournamentName = String(getConfigMap_().tournament_name || 'Tournament');
+  const config = getConfigMap_();
+  const tournamentName = String(config.tournament_name || 'Tournament');
+  const now = Date.now();
+  const nextMatch = normalizeTimelineEvents_(config.timeline_events)
+    .filter(function (event) {
+      return event.category === 'match' && event.isVisible &&
+        Date.parse(event.startAt) > now &&
+        !(event.statusMode === 'manual' && ['done', 'live', 'cancelled'].includes(event.manualStatus));
+    })
+    .sort(function (first, second) {
+      return Date.parse(first.startAt) - Date.parse(second.startAt);
+    })[0];
   const leaderboard = readLeaderboardData_(false).modes;
   const paymentsByRegistration = {};
   for (let i = 1; i < payments.length; i++) {
@@ -1010,15 +1021,28 @@ function handleAccountListRegistrations_(token) {
     const paymentStatus = paymentsByRegistration[String(row[0])] || 'NONE';
     const status = String(row[9] || '').toUpperCase();
     const mode = String(row[2] || 'SOLO').toUpperCase();
+    const parsedPlayers = safeJsonParse_(String(row[6] || ''), []);
+    const players = Array.isArray(parsedPlayers) ? parsedPlayers.map(function (player) {
+      return {
+        name: String(player && player.name || ''),
+        uid: String(player && player.uid || ''),
+      };
+    }) : [];
+    const substituteName = String(row[7] || '');
+    const substituteUid = String(row[8] || '');
     output.push({
       id: String(row[0]),
       tournament: tournamentName,
       mode: mode,
       team: String(row[3] || ''),
+      leaderName: String(row[4] || ''),
+      players: players,
+      substitute: substituteName || substituteUid
+        ? { name: substituteName, uid: substituteUid }
+        : null,
       registrationStatus: status === 'REJECTED' ? 'CANCELLED' : 'ACTIVE',
       paymentStatus: ['APPROVED', 'PENDING', 'REJECTED'].includes(paymentStatus) ? paymentStatus : 'NONE',
-      slotNumber: '',
-      nextMatch: '',
+      nextMatch: nextMatch ? nextMatch.startAt : '',
       totalPoints: accountRegistrationPoints_(leaderboard[mode], String(row[0])),
     });
   }

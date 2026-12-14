@@ -7,7 +7,7 @@ The player account UI uses a server-backed account API. The browser only calls `
 - Email/password sign-up and sign-in; passwords are salted and hashed with Node.js `scrypt` before they reach Apps Script.
 - Google sign-in using an OAuth 2.0 web client. The callback validates Google's ID-token signature, audience, issuer, expiry, email verification, nonce, and PKCE state before linking an account.
 - HttpOnly, SameSite=Strict, signed account cookies; the underlying random session token is stored as a SHA-256 hash in Sheets and expires after 14 days.
-- Profile and team CRUD scoped to the authenticated user; device-session listing and revocation; password change and one-time email reset; account deletion anonymizes the account and keeps tournament records.
+- Profile and team CRUD scoped to the authenticated user; tournament registrations show their submitted roster on the My Team page; device-session listing and revocation; password change and one-time email reset; account deletion anonymizes the account and keeps tournament records.
 - New tournament registrations require an active signed-in player account and are associated with that account. Existing registrations are not automatically linked.
 
 ## Required configuration
@@ -59,6 +59,6 @@ Visit `/signup`, `/signin`, `/profile`, `/team`, `/tournaments`, and `/settings`
 
 - Email/password accounts are not email-verified. `verified` is true only after Google confirms the email address. Do not treat an unverified email as proof of ownership.
 - Existing tournament registrations cannot be linked retroactively without a separate, verified claim process.
-- The tournament schema has no slot-number or match-schedule field. The account view shows current payment state and calculates points from published leaderboard results; slot and next-match details remain unavailable until the data model provides them.
+- Tournament registrations do not have a slot number. The account view shows current payment state, calculates points from published leaderboard results, and displays the next upcoming visible match event from the tournament timeline when one is scheduled.
 - Google Sheets and Apps Script have execution/quotas and are suitable only for the expected community-scale traffic. Monitor Apps Script executions and protect spreadsheet sharing.
 - Account deletion clears profile, credentials, teams, activity, and sessions, but preserves tournament registration/payment/result records for audit and event integrity.
