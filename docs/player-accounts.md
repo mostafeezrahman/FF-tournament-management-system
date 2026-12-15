@@ -8,6 +8,7 @@ The player account UI uses a server-backed account API. The browser only calls `
 - Google sign-in using an OAuth 2.0 web client. The callback validates Google's ID-token signature, audience, issuer, expiry, email verification, nonce, and PKCE state before linking an account.
 - HttpOnly, SameSite=Strict, signed account cookies; the underlying random session token is stored as a SHA-256 hash in Sheets and expires after 14 days.
 - Profile and team CRUD scoped to the authenticated user; the profile shows payment approval status and rejection reasons; saving a My Team roster updates matching owned tournament registrations by player UID and synchronizes linked leaderboard entries, while roster kill totals remain manager-sourced; My Tournaments includes the Team Code and phone credential lookup; device-session listing and revocation; password change and one-time email reset; account deletion anonymizes the account and keeps tournament records.
+- The leaderboard page, JSON feed, and realtime subscription token require an active account session.
 - New tournament registrations require an active signed-in player account and are associated with that account. Existing registrations are not automatically linked.
 
 ## Required configuration
@@ -42,7 +43,7 @@ Google sign-in is unavailable until all three Google OAuth variables are configu
 | `ACCOUNT_HISTORY` | Account-level activity events |
 | `ACCOUNT_RESETS` | Hashed, expiring, single-use password-reset tokens |
 
-`TEAM_REGISTRATIONS` gains an `account_user_id` column. A registration is attached only when submitted with a valid signed-in account cookie. Previous registrations stay unlinked rather than being assigned based on an unverified phone number.
+`TEAM_REGISTRATIONS` gains an `account_user_id` column. A registration is attached only when submitted with a valid signed-in account cookie. Previous registrations remain unlinked for account views; team-name synchronization can match an unowned legacy registration only when the profile leader UID and every registered player UID match the saved team roster, never by phone number.
 
 ## Run and verify
 

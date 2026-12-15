@@ -1007,10 +1007,24 @@ function syncAccountTeamRosterToRegistrations_(session, team) {
   const rows = registrationsSheet.getDataRange().getValues();
   for (let i = 1; i < rows.length; i++) {
     const row = rows[i];
-    if (String(row[13] || '') !== session.userId) continue;
-
     const currentPlayers = safeJsonParse_(String(row[6] || ''), null);
     if (!Array.isArray(currentPlayers)) continue;
+    const ownerId = String(row[13] || '').trim();
+    const mode = normalizeLeaderboardMode_(row[2]);
+    const expectedPlayerCount = mode ? LEADERBOARD_PLAYER_COUNT[mode] : 0;
+    const matchesLegacyAccountRoster =
+      !ownerId &&
+      profileUid &&
+      profileUid === team.leaderUid &&
+      expectedPlayerCount === currentPlayers.length &&
+      currentPlayers.some(function (player) {
+        return String(player && player.uid || '').trim() === profileUid;
+      }) &&
+      currentPlayers.every(function (player) {
+        return Boolean(namesByUid[String(player && player.uid || '').trim()]);
+      });
+    if (ownerId !== session.userId && !matchesLegacyAccountRoster) continue;
+
     let playersChanged = false;
     const players = currentPlayers.map(function (player) {
       const uid = String(player && player.uid || '').trim();
@@ -1026,7 +1040,6 @@ function syncAccountTeamRosterToRegistrations_(session, team) {
     if (!playersChanged && !substituteChanged) continue;
 
     const registrationId = String(row[0] || '').trim();
-    const mode = normalizeLeaderboardMode_(row[2]);
     if (playersChanged && registrationId && mode) {
       syncLeaderboardRegistrationRoster_(registrationId, mode, players);
     }

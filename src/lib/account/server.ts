@@ -1,13 +1,44 @@
 import { cookies } from 'next/headers';
 import { NextResponse } from 'next/server';
-import { signSessionCookie, verifyAndExtractSessionCookie } from '@/lib/appsScript';
+import {
+  callAppsScript,
+  signSessionCookie,
+  verifyAndExtractSessionCookie,
+} from '@/lib/appsScript';
+import { ACCOUNT_COOKIE_NAME, ACCOUNT_SESSION_SECONDS } from './constants';
 
-export const ACCOUNT_COOKIE_NAME = 'bbc_account_session';
-export const ACCOUNT_SESSION_SECONDS = 14 * 24 * 60 * 60;
+export { ACCOUNT_COOKIE_NAME, ACCOUNT_SESSION_SECONDS } from './constants';
+
+export type AccountSessionVerification =
+  | { status: 'authenticated'; sessionToken: string; userId: string }
+  | { status: 'unauthenticated' }
+  | { status: 'error'; error: string };
 
 export async function getAccountTokenFromCookies(): Promise<string | null> {
   const cookieStore = await cookies();
   return verifyAndExtractSessionCookie(cookieStore.get(ACCOUNT_COOKIE_NAME)?.value);
+}
+
+export async function verifyAccountSessionFromCookies(): Promise<AccountSessionVerification> {
+  const sessionToken = await getAccountTokenFromCookies();
+  if (!sessionToken) return { status: 'unauthenticated' };
+
+  const result = await callAppsScript<{ session: { userId: string } | null }>(
+    'account.getSession',
+    {},
+    { sessionToken },
+  );
+  if (!result.ok) {
+    return {
+      status: 'error',
+      error: result.error || 'Unable to verify the account session.',
+    };
+  }
+
+  const userId = result.data?.session?.userId;
+  return userId
+    ? { status: 'authenticated', sessionToken, userId }
+    : { status: 'unauthenticated' };
 }
 
 export function setAccountSessionCookie(response: NextResponse, rawToken: string): void {

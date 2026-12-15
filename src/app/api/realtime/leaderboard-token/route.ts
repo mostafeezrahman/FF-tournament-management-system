@@ -1,4 +1,5 @@
 import { NextResponse } from 'next/server';
+import { verifyAccountSessionFromCookies } from '@/lib/account/server';
 import { getAblyRestClient } from '@/lib/leaderboardRealtimeServer';
 import { LEADERBOARD_REALTIME_CHANNEL } from '@/lib/leaderboardRealtime';
 
@@ -6,6 +7,20 @@ export const dynamic = 'force-dynamic';
 export const runtime = 'nodejs';
 
 export async function GET() {
+  const session = await verifyAccountSessionFromCookies();
+  if (session.status === 'error') {
+    return NextResponse.json(
+      { ok: false, error: session.error },
+      { status: 502, headers: { 'Cache-Control': 'private, no-store' } },
+    );
+  }
+  if (session.status === 'unauthenticated') {
+    return NextResponse.json(
+      { ok: false, error: 'Authentication required.' },
+      { status: 401, headers: { 'Cache-Control': 'private, no-store' } },
+    );
+  }
+
   const client = getAblyRestClient();
   if (!client) {
     return NextResponse.json(
