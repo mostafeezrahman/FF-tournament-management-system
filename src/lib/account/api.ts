@@ -220,6 +220,18 @@ export async function listRegistrations(): Promise<AccountRegistration[]> {
   return requestCached('listRegistrations');
 }
 
+export async function updateRegistrationRoster(
+  registrationId: string,
+  players: TeamPlayer[],
+): Promise<{ id: string; players: TeamPlayer[] }> {
+  const updated = await request<{ id: string; players: TeamPlayer[] }>('updateRegistrationRoster', {
+    registrationId,
+    players,
+  });
+  clearAccountCache(['listRegistrations']);
+  return updated;
+}
+
 export async function listHistory(): Promise<AccountHistoryEvent[]> {
   return request('listHistory');
 }

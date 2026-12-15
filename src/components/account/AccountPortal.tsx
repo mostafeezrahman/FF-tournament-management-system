@@ -6,20 +6,22 @@ import { useRouter } from 'next/navigation';
 import {
   ArrowRight, ChevronRight, CircleUserRound,
   Gamepad2, KeyRound, Laptop, Mail, Plus, Shield,
-  ShieldAlert, Star, Trash2, Trophy, User, UserPlus, Users, X,
+  Pencil, ShieldAlert, Star, Trash2, Trophy, User, UserPlus, Users, X,
 } from 'lucide-react';
 import { useCallback, useEffect, useState, type FormEvent, type ReactNode } from 'react';
 import { Navbar } from '@/components/Navbar';
+import { StatusLookup } from '@/components/StatusLookup';
 import { usePublicLocale } from '@/components/PublicLocaleProvider';
 import { safeAccountReturnPath } from '@/lib/account/returnTo';
 import { formatDhakaDateTime } from '@/lib/timeline';
 import {
   changePassword, deleteAccount, deleteTeam, getProfile, getSession, prefetchAccountData,
   listRegistrations, listSessions, listTeams, saveProfile, saveTeam,
+  updateRegistrationRoster,
   requestPasswordReset, resetPassword, signInWithEmail, signOutOtherDevices, signUpWithEmail,
   type AccountDeviceSession, type AccountPageKey,
   type AccountProfile, type AccountRegistration, type AccountSession, type AccountTeam,
-  type TeamInput,
+  type TeamInput, type TeamPlayer,
 } from '@/lib/account/api';
 import {
   accountText, validateEmail, validateFullName, validateIgn, validatePassword,
@@ -28,7 +30,7 @@ import {
 import styles from './AccountPortal.module.css';
 
 const accountNavigation = [
-  { href: '/profile', label: 'My Profile', Icon: User },
+  { href: '/profile', label: 'Profile', Icon: User },
   { href: '/team', label: 'My Team', Icon: Users },
   { href: '/tournaments', label: 'My Tournaments', Icon: Trophy },
   { href: '/settings', label: 'Settings', Icon: Shield },
@@ -38,6 +40,7 @@ const publicAccountPages = new Set<AccountPageKey>(['signup', 'signin', 'reset-p
 
 const playerNames = ['Player 2 name', 'Player 3 name', 'Player 4 name'] as const;
 const playerUids = ['Player 2 UID', 'Player 3 UID', 'Player 4 UID'] as const;
+type RegistrationRosterFormPlayer = { name: string; uid: string; kills: string };
 
 function GoogleLogo() {
   return (
@@ -114,6 +117,9 @@ export function AccountPortal({ page }: { page: AccountPageKey }) {
   const [modal, setModal] = useState<'forgot' | 'team-delete' | 'delete-account' | null>(null);
   const [selectedTeam, setSelectedTeam] = useState<AccountTeam | null>(null);
   const [editingTeam, setEditingTeam] = useState(false);
+  const [editingRegistrationId, setEditingRegistrationId] = useState<string | null>(null);
+  const [registrationPlayersForm, setRegistrationPlayersForm] = useState<RegistrationRosterFormPlayer[]>([]);
+  const [registrationPlayerErrors, setRegistrationPlayerErrors] = useState<Record<string, string>>({});
   const [typedName, setTypedName] = useState('');
   const [resetEmail, setResetEmail] = useState('');
   const [resetSent, setResetSent] = useState(false);
@@ -453,6 +459,56 @@ export function AccountPortal({ page }: { page: AccountPageKey }) {
       setTeamErrors({});
       setEditingTeam(false);
       setSelectedTeam(saved);
+    } catch {
+      setFormError(t('Unable to save. Please try again.'));
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const beginRegistrationEdit = (registration: AccountRegistration) => {
+    setEditingRegistrationId(registration.id);
+    setRegistrationPlayersForm((registration.players ?? []).map((player) => ({
+      name: player.name,
+      uid: player.uid,
+      kills: String(player.kills ?? 0),
+    })));
+    setRegistrationPlayerErrors({});
+    setFormError('');
+  };
+
+  const saveRegistrationRoster = async (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    if (!editingRegistrationId) return;
+    const errors: Record<string, string> = {};
+    registrationPlayersForm.forEach((player, index) => {
+      const name = player.name.trim();
+      errors[`player${index}Name`] = !name
+        ? 'A player name is required.'
+        : name.length < 2 || name.length > 40
+          ? 'Player name must be 2 to 40 characters.'
+          : '';
+      errors[`player${index}Kills`] = validateKills(player.kills);
+    });
+    setRegistrationPlayerErrors(errors);
+    if (Object.values(errors).some(Boolean)) return;
+
+    setSaving(true);
+    setFormError('');
+    try {
+      const updated = await updateRegistrationRoster(
+        editingRegistrationId,
+        registrationPlayersForm.map((player): TeamPlayer => ({
+          name: player.name.trim(),
+          uid: player.uid,
+          kills: Number(player.kills),
+        })),
+      );
+      setRegistrations((current) => current.map((registration) =>
+        registration.id === updated.id ? { ...registration, players: updated.players } : registration,
+      ));
+      setEditingRegistrationId(null);
+      setToast(t('Your registration roster was updated.'));
     } catch {
       setFormError(t('Unable to save. Please try again.'));
     } finally {
@@ -835,23 +891,60 @@ export function AccountPortal({ page }: { page: AccountPageKey }) {
                     </div>
                   </div>
                   {registration.leaderName && <p>{t('Captain')}: {registration.leaderName}</p>}
-                  <ul className={styles.roster}>
-                    {(registration.players ?? []).map((player, index) => (
-                      <RosterMember
-                        key={`${player.uid}-${index}`}
-                        name={player.name}
-                        uid={player.uid}
-                        label={`${t('Player')} ${index + 1}`}
-                      />
-                    ))}
-                    {registration.substitute && (
-                      <RosterMember
-                        name={registration.substitute.name}
-                        uid={registration.substitute.uid}
-                        label={t('Optional substitute')}
-                      />
-                    )}
-                  </ul>
+                  {editingRegistrationId === registration.id ? (
+                    <form className={styles.registrationRosterForm} onSubmit={saveRegistrationRoster} noValidate>
+                      <div className={styles.formGrid}>
+                        {(registration.players ?? []).map((player, index) => (
+                          <div className={styles.formPair} key={`${player.uid}-${index}`}>
+                            {field(`Player ${index + 1} name`, registrationPlayersForm[index]?.name ?? '', (value) => {
+                              setRegistrationPlayersForm((current) => current.map((item, itemIndex) =>
+                                itemIndex === index ? { ...item, name: value } : item,
+                              ));
+                            }, registrationPlayerErrors[`player${index}Name`])}
+                            {field(`Player ${index + 1} UID`, player.uid, () => undefined, '', { readOnly: true })}
+                            {field(`Player ${index + 1} kills`, registrationPlayersForm[index]?.kills ?? '0', (value) => {
+                              setRegistrationPlayersForm((current) => current.map((item, itemIndex) =>
+                                itemIndex === index ? { ...item, kills: value } : item,
+                              ));
+                            }, registrationPlayerErrors[`player${index}Kills`], { type: 'number' })}
+                          </div>
+                        ))}
+                      </div>
+                      {formError && <p className={styles.formError} role="alert">{t(formError)}</p>}
+                      <div className={styles.teamActions}>
+                        <button type="submit" className={styles.primaryButton} disabled={saving}>{saving ? t('Loading...') : t('Save roster')}</button>
+                        <button type="button" className={styles.secondaryButton} onClick={() => { setEditingRegistrationId(null); setRegistrationPlayerErrors({}); setFormError(''); }} disabled={saving}>{t('Cancel')}</button>
+                      </div>
+                    </form>
+                  ) : (
+                    <>
+                      <ul className={styles.roster}>
+                        {(registration.players ?? []).map((player, index) => (
+                          <RosterMember
+                            key={`${player.uid}-${index}`}
+                            name={player.name}
+                            uid={player.uid}
+                            killsText={`${player.kills ?? 0} ${t((player.kills ?? 0) === 1 ? 'Kill' : 'Kills')}`}
+                            label={`${t('Player')} ${index + 1}`}
+                          />
+                        ))}
+                        {registration.substitute && (
+                          <RosterMember
+                            name={registration.substitute.name}
+                            uid={registration.substitute.uid}
+                            label={t('Optional substitute')}
+                          />
+                        )}
+                      </ul>
+                      {(registration.players?.length ?? 0) > 0 && (
+                        <div className={styles.teamActions}>
+                          <button type="button" className={styles.secondaryButton} onClick={() => beginRegistrationEdit(registration)}>
+                            <Pencil size={15} aria-hidden="true" />{t('Edit roster')}
+                          </button>
+                        </div>
+                      )}
+                    </>
+                  )}
                 </article>
               ))}
             </div>
@@ -884,6 +977,10 @@ export function AccountPortal({ page }: { page: AccountPageKey }) {
 
   const tournamentsPage = () => (
     <>
+      <section className={styles.panel}>
+        <div className={styles.sectionHeading}><div><h2>{t('Credential search')}</h2><p>{t('Search using your Team Code and registered phone number.')}</p></div></div>
+        <StatusLookup />
+      </section>
       <section className={styles.panel}>
         <div className={styles.sectionHeading}><div><h2>{t('My Tournaments')}</h2><p>{registrations.length} {t('Registrations')}</p></div></div>
         {registrations.length ? <div className={styles.registrationList}>
@@ -991,7 +1088,7 @@ export function AccountPortal({ page }: { page: AccountPageKey }) {
     <>
       <Navbar tournamentName="Baliadangi BOOYAH Community" locale={locale} />
       {isPublicPage ? authPage() : (
-        <main className={styles.accountMain}>
+        <main className={`${styles.accountMain} ${loading || loadError ? styles.accountMainLoading : ''}`}>
           {loading ? (
             <div className={styles.loadingPanel} role="status"><span className={styles.spinner} />{t('Loading...')}</div>
           ) : loadError ? (

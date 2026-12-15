@@ -14,7 +14,7 @@ const SCRYPT_OPTIONS = { N: 16_384, r: 8, p: 1, maxmem: 64 * 1024 * 1024 };
 
 type AccountAction =
   | 'getSession' | 'signUp' | 'signIn' | 'signOut' | 'getProfile' | 'saveProfile'
-  | 'listTeams' | 'saveTeam' | 'deleteTeam' | 'listRegistrations' | 'listHistory'
+  | 'listTeams' | 'saveTeam' | 'deleteTeam' | 'listRegistrations' | 'updateRegistrationRoster' | 'listHistory'
   | 'listSessions' | 'signOutOtherDevices' | 'changePassword' | 'deleteAccount'
   | 'requestPasswordReset' | 'resetPassword';
 
@@ -252,7 +252,7 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
   const payload = body.payload;
   const allowed: AccountAction[] = [
     'getSession', 'signUp', 'signIn', 'signOut', 'getProfile', 'saveProfile',
-    'listTeams', 'saveTeam', 'deleteTeam', 'listRegistrations', 'listHistory',
+    'listTeams', 'saveTeam', 'deleteTeam', 'listRegistrations', 'updateRegistrationRoster', 'listHistory',
     'listSessions', 'signOutOtherDevices', 'changePassword', 'deleteAccount',
     'requestPasswordReset', 'resetPassword',
   ];
@@ -331,6 +331,7 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
     saveTeam: 'account.saveTeam',
     deleteTeam: 'account.deleteTeam',
     listRegistrations: 'account.listRegistrations',
+    updateRegistrationRoster: 'account.updateRegistrationRoster',
     listHistory: 'account.listHistory',
     listSessions: 'account.listSessions',
     signOutOtherDevices: 'account.signOutOtherDevices',

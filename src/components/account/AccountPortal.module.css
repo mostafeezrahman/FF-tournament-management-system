@@ -10,6 +10,13 @@
   padding: 38px 0 64px;
 }
 
+.accountMain.accountMainLoading {
+  display: grid;
+  min-height: calc(100dvh - 152px);
+  align-items: center;
+  padding: 0;
+}
+
 .accountLayout {
   display: grid;
   grid-template-columns: 220px minmax(0, 1fr);
@@ -795,6 +802,10 @@
   border: 1px solid rgba(255, 255, 255, 0.1);
   border-radius: 8px;
   background: rgba(5, 5, 7, 0.37);
+}
+
+.registrationRosterForm {
+  margin-top: 12px;
 }
 
 .rejectionReason {
@@ -1585,15 +1596,19 @@
   }
 
   .registrationTop {
-    flex-wrap: wrap;
+    flex-wrap: nowrap;
+    gap: 8px;
   }
 
   .registrationTitle {
-    flex-basis: calc(100% - 60px);
+    flex: 1 1 0;
+    min-width: 0;
   }
 
   .registrationTop > .chip {
-    margin-left: 49px;
+    flex: 0 1 auto;
+    max-width: 48%;
+    margin-left: 0;
   }
 
   .modal {

@@ -583,6 +583,8 @@ function doPost(e) {
         return jsonResponse_(handleAccountDeleteTeam_(body.sessionToken, payload));
       case 'account.listRegistrations':
         return jsonResponse_(handleAccountListRegistrations_(body.sessionToken));
+      case 'account.updateRegistrationRoster':
+        return jsonResponse_(handleAccountUpdateRegistrationRoster_(body.sessionToken, payload));
       case 'account.listHistory':
         return jsonResponse_(handleAccountListHistory_(body.sessionToken));
       case 'account.listSessions':
@@ -1046,6 +1048,7 @@ function handleAccountListRegistrations_(token) {
       return {
         name: String(player && player.name || ''),
         uid: String(player && player.uid || ''),
+        kills: accountTeamKills_(player && player.kills),
       };
     }) : [];
     const substituteName = String(row[7] || '');
@@ -1068,6 +1071,44 @@ function handleAccountListRegistrations_(token) {
     });
   }
   return { ok: true, data: output };
+}
+
+function handleAccountUpdateRegistrationRoster_(token, payload) {
+  const session = requireAccountSession_(token);
+  const registrationId = String(payload.registrationId || '').trim();
+  const requestedPlayers = Array.isArray(payload.players) ? payload.players : null;
+  if (!registrationId || !requestedPlayers) throw userError_('Registration roster details are invalid.');
+
+  const sheet = SpreadsheetApp.getActiveSpreadsheet().getSheetByName(SHEET_NAMES.REGISTRATIONS);
+  ensureAccountRegistrationColumn_(sheet);
+  const rows = sheet.getDataRange().getValues();
+  for (let i = 1; i < rows.length; i++) {
+    const row = rows[i];
+    if (String(row[0]) !== registrationId) continue;
+    if (String(row[13] || '') !== session.userId) throw userError_('The registration could not be found.');
+
+    const currentPlayers = safeJsonParse_(String(row[6] || ''), null);
+    if (!Array.isArray(currentPlayers) || currentPlayers.length !== requestedPlayers.length) {
+      throw userError_('The registration roster cannot change its player count.');
+    }
+
+    const players = requestedPlayers.map(function (player, index) {
+      const current = currentPlayers[index];
+      const uid = String(player && player.uid || '').trim();
+      if (!current || uid !== String(current.uid || '').trim()) {
+        throw userError_('Player UIDs cannot be changed here.');
+      }
+      const name = sanitizeText_(player && player.name, 40);
+      if (name.length < 2) throw userError_('Player names must be 2 to 40 characters.');
+      return { name: name, uid: uid, kills: accountTeamKills_(player && player.kills) };
+    });
+
+    sheet.getRange(i + 1, 7).setValue(JSON.stringify(players));
+    sheet.getRange(i + 1, 12).setValue(new Date().toISOString());
+    accountAppendHistory_(session.userId, 'Registration roster updated', String(row[3] || registrationId));
+    return { ok: true, data: { id: registrationId, players: players } };
+  }
+  throw userError_('The registration could not be found.');
 }
 
 function accountRegistrationPoints_(modeData, registrationId) {

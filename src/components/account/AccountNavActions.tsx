@@ -7,10 +7,11 @@ import { ChevronDown, KeyRound, LogOut, UserPlus } from 'lucide-react';
 import { getSession, prefetchAccountData, signOut, type AccountSession } from '@/lib/account/api';
 import { accountText } from '@/lib/account/messages';
 import { usePublicLocale } from '@/components/PublicLocaleProvider';
+import { AccountIcon } from '@/components/AccountIcon';
 import styles from '@/components/Navbar.module.css';
 
 const menuLinks = [
-  ['/profile', 'My Profile'],
+  ['/profile', 'Profile'],
   ['/team', 'My Team'],
   ['/tournaments', 'My Tournaments'],
   ['/settings', 'Account settings'],
@@ -130,7 +131,7 @@ export function AccountNavActions() {
           <Link
             href="/profile"
             className={styles.accountMobileProfile}
-            aria-label={locale === 'bn' ? 'আমার প্রোফাইল' : 'My Profile'}
+            aria-label={locale === 'bn' ? 'প্রোফাইল' : 'Profile'}
           >
             <span className={styles.accountAvatar} aria-hidden="true">{initials(session.fullName)}</span>
           </Link>
@@ -178,16 +179,27 @@ export function AccountNavActions() {
         </div>
       ) : (
         <div className={styles.accountSignedOut}>
-          <Link href="/signin" className={styles.accountSignIn}>
-            <KeyRound size={15} aria-hidden="true" />
-            <span className={styles.accountFullLabel}>{text('Sign in')}</span>
-            <span className={styles.accountShortLabel}>{locale === 'bn' ? 'ইন' : 'In'}</span>
-          </Link>
-          <Link href="/signup" className={styles.accountSignUp}>
-            <UserPlus size={15} aria-hidden="true" />
-            <span className={styles.accountFullLabel}>{text('Sign up')}</span>
-            <span className={styles.accountShortLabel}>{locale === 'bn' ? 'যোগ' : 'Join'}</span>
-          </Link>
+          <button
+            ref={triggerRef}
+            className={styles.accountIdentity}
+            type="button"
+            aria-label={locale === 'bn' ? 'অ্যাকাউন্ট' : 'Account'}
+            aria-haspopup="menu"
+            aria-expanded={menuOpen}
+            onClick={() => setMenuOpen((open) => !open)}
+          >
+            <AccountIcon />
+          </button>
+          {menuOpen && (
+            <div className={styles.accountDropdown} role="menu" ref={menuRef}>
+              <Link href="/signin" role="menuitem" className={styles.accountMenuLink} onClick={() => setMenuOpen(false)}>
+                <KeyRound size={15} aria-hidden="true" />{text('Sign in')}
+              </Link>
+              <Link href="/signup" role="menuitem" className={styles.accountMenuLink} onClick={() => setMenuOpen(false)}>
+                <UserPlus size={15} aria-hidden="true" />{text('Sign up')}
+              </Link>
+            </div>
+          )}
         </div>
       )}
       {toast && <div className={styles.accountToast} role="status" aria-live="polite">{toast}</div>}
