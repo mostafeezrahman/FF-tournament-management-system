@@ -921,6 +921,16 @@ function handleAccountListTeams_(token) {
 
 function handleAccountSaveTeam_(token, payload) {
   const session = requireAccountSession_(token);
+  const lock = LockService.getScriptLock();
+  lock.waitLock(15000);
+  try {
+    return saveAccountTeam_(session, payload);
+  } finally {
+    lock.releaseLock();
+  }
+}
+
+function saveAccountTeam_(session, payload) {
   const id = String(payload.id || ('TEAM-' + generateRandomHex_(12)));
   const name = String(payload.name || '').trim().replace(/\s+/g, ' ');
   const leaderName = String(session.user.values[2] || '').trim();
@@ -973,8 +983,58 @@ function handleAccountSaveTeam_(token, payload) {
   } else {
     sheet.appendRow([id, session.userId, JSON.stringify(team), now, now, '']);
   }
+  syncAccountTeamRosterToRegistrations_(session, team);
   accountAppendHistory_(session.userId, targetRow ? 'Team updated' : 'Team created', name);
   return { ok: true, data: team };
+}
+
+function syncAccountTeamRosterToRegistrations_(session, team) {
+  const namesByUid = {};
+  team.players.forEach(function (player) {
+    namesByUid[player.uid] = player.name;
+  });
+  if (team.substitute) namesByUid[team.substitute.uid] = team.substitute.name;
+
+  const profileUid = String(session.user.values[5] || '').trim();
+  const profileIgn = String(session.user.values[4] || '').trim();
+  if (profileUid && profileUid === team.leaderUid && profileIgn) {
+    namesByUid[profileUid] = profileIgn;
+  }
+  if (!Object.keys(namesByUid).length) return;
+
+  const registrationsSheet = SpreadsheetApp.getActiveSpreadsheet().getSheetByName(SHEET_NAMES.REGISTRATIONS);
+  ensureAccountRegistrationColumn_(registrationsSheet);
+  const rows = registrationsSheet.getDataRange().getValues();
+  for (let i = 1; i < rows.length; i++) {
+    const row = rows[i];
+    if (String(row[13] || '') !== session.userId) continue;
+
+    const currentPlayers = safeJsonParse_(String(row[6] || ''), null);
+    if (!Array.isArray(currentPlayers)) continue;
+    let playersChanged = false;
+    const players = currentPlayers.map(function (player) {
+      const uid = String(player && player.uid || '').trim();
+      const nextName = namesByUid[uid];
+      if (!nextName || nextName === String(player && player.name || '')) return player;
+      playersChanged = true;
+      return Object.assign({}, player, { name: nextName });
+    });
+
+    const substituteUid = String(row[8] || '').trim();
+    const substituteName = namesByUid[substituteUid];
+    const substituteChanged = Boolean(substituteName && substituteName !== String(row[7] || ''));
+    if (!playersChanged && !substituteChanged) continue;
+
+    const registrationId = String(row[0] || '').trim();
+    const mode = normalizeLeaderboardMode_(row[2]);
+    if (playersChanged && registrationId && mode) {
+      syncLeaderboardRegistrationRoster_(registrationId, mode, players);
+    }
+
+    registrationsSheet.getRange(i + 1, 7).setValue(JSON.stringify(players));
+    if (substituteChanged) registrationsSheet.getRange(i + 1, 8).setValue(substituteName);
+    registrationsSheet.getRange(i + 1, 12).setValue(new Date().toISOString());
+  }
 }
 
 function accountTeamKills_(value) {
@@ -1048,9 +1108,12 @@ function handleAccountListRegistrations_(token) {
       return {
         name: String(player && player.name || ''),
         uid: String(player && player.uid || ''),
-        kills: accountTeamKills_(player && player.kills),
       };
     }) : [];
+    const actualKills = accountRegistrationKills_(leaderboard[mode], String(row[0]), players.length);
+    players.forEach(function (player, index) {
+      player.kills = actualKills[index] || 0;
+    });
     const substituteName = String(row[7] || '');
     const substituteUid = String(row[8] || '');
     output.push({
@@ -1075,6 +1138,16 @@ function handleAccountListRegistrations_(token) {
 
 function handleAccountUpdateRegistrationRoster_(token, payload) {
   const session = requireAccountSession_(token);
+  const lock = LockService.getScriptLock();
+  lock.waitLock(15000);
+  try {
+    return updateAccountRegistrationRoster_(session, payload);
+  } finally {
+    lock.releaseLock();
+  }
+}
+
+function updateAccountRegistrationRoster_(session, payload) {
   const registrationId = String(payload.registrationId || '').trim();
   const requestedPlayers = Array.isArray(payload.players) ? payload.players : null;
   if (!registrationId || !requestedPlayers) throw userError_('Registration roster details are invalid.');
@@ -1100,15 +1173,88 @@ function handleAccountUpdateRegistrationRoster_(token, payload) {
       }
       const name = sanitizeText_(player && player.name, 40);
       if (name.length < 2) throw userError_('Player names must be 2 to 40 characters.');
-      return { name: name, uid: uid, kills: accountTeamKills_(player && player.kills) };
+      return { name: name, uid: uid };
     });
 
+    const mode = normalizeLeaderboardMode_(row[2]);
+    const leaderboard = readLeaderboardData_(false).modes;
+    const actualKills = mode
+      ? accountRegistrationKills_(leaderboard[mode], registrationId, players.length)
+      : [];
+    syncLeaderboardRegistrationRoster_(registrationId, mode, players);
     sheet.getRange(i + 1, 7).setValue(JSON.stringify(players));
     sheet.getRange(i + 1, 12).setValue(new Date().toISOString());
     accountAppendHistory_(session.userId, 'Registration roster updated', String(row[3] || registrationId));
-    return { ok: true, data: { id: registrationId, players: players } };
+    return {
+      ok: true,
+      data: {
+        id: registrationId,
+        players: players.map(function (player, index) {
+          return { name: player.name, uid: player.uid, kills: actualKills[index] || 0 };
+        }),
+      },
+    };
   }
   throw userError_('The registration could not be found.');
+}
+
+function syncLeaderboardRegistrationRoster_(registrationId, mode, players) {
+  if (!mode) return;
+  const sheet = SpreadsheetApp.getActiveSpreadsheet().getSheetByName(SHEET_NAMES.LB_ENTRIES);
+  if (!sheet) return;
+
+  const rows = sheet.getDataRange().getValues();
+  for (let i = 1; i < rows.length; i++) {
+    if (
+      String(rows[i][1]).toUpperCase() !== mode ||
+      String(rows[i][2]) !== registrationId
+    ) continue;
+
+    const required = LEADERBOARD_PLAYER_COUNT[mode];
+    const names = players.slice(0, required).map(function (player) { return player.name; });
+    const currentNames = safeJsonParse_(String(rows[i][4] || ''), null);
+    if (
+      names.length !== required ||
+      !Array.isArray(currentNames) ||
+      currentNames.length !== required
+    ) {
+      throw userError_('The linked leaderboard roster does not match this registration.');
+    }
+
+    if (JSON.stringify(names) !== JSON.stringify(currentNames)) {
+      sheet.getRange(i + 1, 5).setValue(JSON.stringify(names));
+      sheet.getRange(i + 1, 9).setValue(new Date().toISOString());
+    }
+    return;
+  }
+}
+
+function accountRegistrationKills_(modeData, registrationId, playerCount) {
+  const totals = Array.from({ length: playerCount }, function () { return 0; });
+  if (!modeData || !Array.isArray(modeData.entries)) return totals;
+
+  const entry = modeData.entries.find(function (item) {
+    return String(item.registrationId) === registrationId;
+  });
+  if (!entry) return totals;
+
+  const publishedMatchIds = {};
+  (Array.isArray(modeData.matches) ? modeData.matches : []).forEach(function (match) {
+    if (String(match.status).toUpperCase() === 'PUBLISHED') {
+      publishedMatchIds[String(match.matchId)] = true;
+    }
+  });
+  (Array.isArray(modeData.results) ? modeData.results : []).forEach(function (result) {
+    if (
+      String(result.entryId) !== String(entry.entryId) ||
+      !publishedMatchIds[String(result.matchId)]
+    ) return;
+    const kills = Array.isArray(result.kills) ? result.kills : [];
+    totals.forEach(function (_, index) {
+      totals[index] += Math.max(0, Math.floor(Number(kills[index]) || 0));
+    });
+  });
+  return totals;
 }
 
 function accountRegistrationPoints_(modeData, registrationId) {

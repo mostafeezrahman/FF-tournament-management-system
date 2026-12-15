@@ -452,8 +452,9 @@ export function AccountPortal({ page }: { page: AccountPageKey }) {
     setSaving(true);
     try {
       const saved = await saveTeam(input);
-      const nextTeams = await listTeams();
+      const [nextTeams, nextRegistrations] = await Promise.all([listTeams(), listRegistrations()]);
       setTeams(nextTeams);
+      setRegistrations(nextRegistrations);
       setToast(t('Your team was saved.'));
       setTeamForm(defaultTeamForm(profile));
       setTeamErrors({});
@@ -488,7 +489,6 @@ export function AccountPortal({ page }: { page: AccountPageKey }) {
         : name.length < 2 || name.length > 40
           ? 'Player name must be 2 to 40 characters.'
           : '';
-      errors[`player${index}Kills`] = validateKills(player.kills);
     });
     setRegistrationPlayerErrors(errors);
     if (Object.values(errors).some(Boolean)) return;
@@ -501,14 +501,13 @@ export function AccountPortal({ page }: { page: AccountPageKey }) {
         registrationPlayersForm.map((player): TeamPlayer => ({
           name: player.name.trim(),
           uid: player.uid,
-          kills: Number(player.kills),
         })),
       );
       setRegistrations((current) => current.map((registration) =>
         registration.id === updated.id ? { ...registration, players: updated.players } : registration,
       ));
       setEditingRegistrationId(null);
-      setToast(t('Your registration roster was updated.'));
+      setToast(t("Roster saved. Confirm each name matches the player's current in-game name."));
     } catch {
       setFormError(t('Unable to save. Please try again.'));
     } finally {
@@ -893,6 +892,9 @@ export function AccountPortal({ page }: { page: AccountPageKey }) {
                   {registration.leaderName && <p>{t('Captain')}: {registration.leaderName}</p>}
                   {editingRegistrationId === registration.id ? (
                     <form className={styles.registrationRosterForm} onSubmit={saveRegistrationRoster} noValidate>
+                      <p className={styles.infoNotice} role="note">
+                        {t("Only change a roster name to the player's current in-game name (IGN). If it does not match, organizers may not identify the player correctly on the team roster or leaderboard.")}
+                      </p>
                       <div className={styles.formGrid}>
                         {(registration.players ?? []).map((player, index) => (
                           <div className={styles.formPair} key={`${player.uid}-${index}`}>
@@ -902,11 +904,17 @@ export function AccountPortal({ page }: { page: AccountPageKey }) {
                               ));
                             }, registrationPlayerErrors[`player${index}Name`])}
                             {field(`Player ${index + 1} UID`, player.uid, () => undefined, '', { readOnly: true })}
-                            {field(`Player ${index + 1} kills`, registrationPlayersForm[index]?.kills ?? '0', (value) => {
-                              setRegistrationPlayersForm((current) => current.map((item, itemIndex) =>
-                                itemIndex === index ? { ...item, kills: value } : item,
-                              ));
-                            }, registrationPlayerErrors[`player${index}Kills`], { type: 'number' })}
+                            {field(
+                              `Player ${index + 1} kills`,
+                              registrationPlayersForm[index]?.kills ?? '0',
+                              () => undefined,
+                              '',
+                              {
+                                type: 'number',
+                                readOnly: true,
+                                hint: 'Kills are updated from published leaderboard results by managers.',
+                              },
+                            )}
                           </div>
                         ))}
                       </div>

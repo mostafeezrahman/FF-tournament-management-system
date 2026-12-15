@@ -3,7 +3,7 @@
 import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
 import { useEffect, useRef, useState } from 'react';
-import { ChevronDown, KeyRound, LogOut, UserPlus } from 'lucide-react';
+import { KeyRound, LogOut, UserPlus } from 'lucide-react';
 import { getSession, prefetchAccountData, signOut, type AccountSession } from '@/lib/account/api';
 import { accountText } from '@/lib/account/messages';
 import { usePublicLocale } from '@/components/PublicLocaleProvider';
@@ -139,13 +139,12 @@ export function AccountNavActions() {
             ref={triggerRef}
             className={styles.accountIdentity}
             type="button"
+            aria-label={locale === 'bn' ? 'অ্যাকাউন্ট' : 'Account'}
             aria-haspopup="menu"
             aria-expanded={menuOpen}
             onClick={() => setMenuOpen((open) => !open)}
           >
-            <span className={styles.accountAvatar} aria-hidden="true">{initials(session.fullName)}</span>
-            <span className={styles.accountFirstName}>{session.fullName.split(/\s+/)[0]}</span>
-            <ChevronDown size={14} aria-hidden="true" />
+            <AccountIcon />
           </button>
           {menuOpen && (
             <div className={styles.accountDropdown} role="menu" ref={menuRef}>

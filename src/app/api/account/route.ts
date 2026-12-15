@@ -1,6 +1,7 @@
 import { createHash, randomBytes, randomUUID, scrypt as scryptCallback, timingSafeEqual } from 'node:crypto';
 import { NextRequest, NextResponse } from 'next/server';
 import { callAppsScript } from '@/lib/appsScript';
+import { publishPublicLeaderboardUpdate } from '@/lib/leaderboardRealtimeServer';
 import {
   ACCOUNT_COOKIE_NAME,
   getAccountTokenFromCookies,
@@ -343,6 +344,9 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
     { sessionToken, clientIp: clientIp(request) },
   );
   if (!result.ok) return jsonError(result.error || 'Account request failed.', 502);
+  if (action === 'updateRegistrationRoster' || action === 'saveTeam') {
+    await publishPublicLeaderboardUpdate();
+  }
   const response = NextResponse.json(result, { headers: { 'Cache-Control': 'no-store' } });
   if (action === 'signOut' || action === 'deleteAccount') {
     response.cookies.delete(ACCOUNT_COOKIE_NAME);

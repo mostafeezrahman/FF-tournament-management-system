@@ -4,9 +4,11 @@ import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { createPortal } from 'react-dom';
 import Image from 'next/image';
 import Link from 'next/link';
-import { BookOpen, CalendarClock, ClipboardList, House, Menu, Newspaper, Trophy, X } from 'lucide-react';
+import { useRouter } from 'next/navigation';
+import { BookOpen, CalendarClock, ClipboardList, House, LogOut, Menu, Newspaper, Trophy, X } from 'lucide-react';
 import { translate, type Locale } from '@/lib/i18n';
-import { getSession, type AccountSession } from '@/lib/account/api';
+import { getSession, signOut, type AccountSession } from '@/lib/account/api';
+import { accountText } from '@/lib/account/messages';
 import { AccountIcon } from './AccountIcon';
 import { LanguageSwitcher } from './LanguageSwitcher';
 import styles from './Navbar.module.css';
@@ -39,9 +41,12 @@ interface MobileNavigationMenuProps {
 }
 
 export function MobileNavigationMenu({ locale, activeHref, isLive }: MobileNavigationMenuProps) {
+  const router = useRouter();
   const [open, setOpen] = useState(false);
   const [session, setSession] = useState<AccountSession | null>(null);
   const [accountMenuOpen, setAccountMenuOpen] = useState(false);
+  const [signingOut, setSigningOut] = useState(false);
+  const [signOutError, setSignOutError] = useState('');
   const portalRoot = useSyncExternalStore(subscribeToDocument, getPortalRoot, getServerPortalRoot);
   const triggerRef = useRef<HTMLButtonElement>(null);
   const drawerRef = useRef<HTMLElement>(null);
@@ -115,6 +120,21 @@ export function MobileNavigationMenu({ locale, activeHref, isLive }: MobileNavig
     triggerRef.current?.focus();
     setOpen(false);
     setAccountMenuOpen(false);
+  };
+
+  const handleSignOut = async () => {
+    setSigningOut(true);
+    setSignOutError('');
+    try {
+      await signOut();
+      window.dispatchEvent(new Event('bbc-account-session'));
+      closeMenu();
+      router.push('/');
+    } catch {
+      setSignOutError(accountText(locale, 'Unable to sign out. Please try again.'));
+    } finally {
+      setSigningOut(false);
+    }
   };
 
   return (
@@ -207,14 +227,25 @@ export function MobileNavigationMenu({ locale, activeHref, isLive }: MobileNavig
                 <div className={styles.drawerFooterActions}>
                   <div className={styles.drawerAccountGroup}>
                     {session ? (
-                      <Link
-                        href="/profile"
-                        onClick={closeMenu}
-                        className={styles.drawerAccountTrigger}
-                        aria-label={locale === 'bn' ? 'আমার অ্যাকাউন্ট' : 'My account'}
-                      >
-                        <AccountIcon />
-                      </Link>
+                      <>
+                        <Link
+                          href="/profile"
+                          onClick={closeMenu}
+                          className={styles.drawerAccountTrigger}
+                          aria-label={locale === 'bn' ? 'আমার অ্যাকাউন্ট' : 'My account'}
+                        >
+                          <AccountIcon />
+                        </Link>
+                        <button
+                          type="button"
+                          className={styles.drawerSignOut}
+                          onClick={() => void handleSignOut()}
+                          disabled={signingOut}
+                        >
+                          <LogOut size={17} aria-hidden="true" />
+                          <span>{accountText(locale, signingOut ? 'Loading...' : 'Sign out')}</span>
+                        </button>
+                      </>
                     ) : (
                       <>
                         <button
@@ -233,16 +264,17 @@ export function MobileNavigationMenu({ locale, activeHref, isLive }: MobileNavig
                             <Link href="/signup" onClick={closeMenu}>{translate(locale, 'Sign up')}</Link>
                           </div>
                         )}
+                        <Link
+                          href="/signin"
+                          onClick={closeMenu}
+                          className={styles.drawerMyAccount}
+                        >
+                          {locale === 'bn' ? 'আমার অ্যাকাউন্ট' : 'My Account'}
+                        </Link>
                       </>
                     )}
-                    <Link
-                      href={session ? '/profile' : '/signin'}
-                      onClick={closeMenu}
-                      className={styles.drawerMyAccount}
-                    >
-                      {locale === 'bn' ? 'আমার অ্যাকাউন্ট' : 'My Account'}
-                    </Link>
                   </div>
+                  {signOutError && <p className={styles.drawerSignOutError} role="alert">{signOutError}</p>}
                 </div>
               </div>
             </div>

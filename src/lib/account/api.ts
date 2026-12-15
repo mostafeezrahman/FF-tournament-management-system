@@ -207,7 +207,7 @@ export async function saveTeam(input: TeamInput): Promise<AccountTeam> {
     players: input.players,
     substitute: input.substitute,
   });
-  clearAccountCache(['listTeams']);
+  clearAccountCache(['listTeams', 'listRegistrations']);
   return saved;
 }
 
@@ -222,7 +222,7 @@ export async function listRegistrations(): Promise<AccountRegistration[]> {
 
 export async function updateRegistrationRoster(
   registrationId: string,
-  players: TeamPlayer[],
+  players: Pick<TeamPlayer, 'name' | 'uid'>[],
 ): Promise<{ id: string; players: TeamPlayer[] }> {
   const updated = await request<{ id: string; players: TeamPlayer[] }>('updateRegistrationRoster', {
     registrationId,

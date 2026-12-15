@@ -83,6 +83,18 @@ const copy: Record<string, [string, string]> = {
   'Player 1 name': ['Player 1 name', 'খেলোয়াড় ১-এর নাম'],
   'Player 1 UID': ['Player 1 UID', 'খেলোয়াড় ১-এর UID'],
   'Player 1 kills': ['Player 1 kills', 'খেলোয়াড় ১-এর কিল'],
+  'Kills are updated from published leaderboard results by managers.': [
+    'Kills are updated from published leaderboard results by managers.',
+    'প্রকাশিত লিডারবোর্ডের ফলাফল থেকে ম্যানেজাররা কিল আপডেট করেন।',
+  ],
+  "Only change a roster name to the player's current in-game name (IGN). If it does not match, organizers may not identify the player correctly on the team roster or leaderboard.": [
+    "Only change a roster name to the player's current in-game name (IGN). If it does not match, organizers may not identify the player correctly on the team roster or leaderboard.",
+    'রোস্টারের নাম শুধু খেলোয়াড়ের বর্তমান ইন-গেম নাম (IGN) অনুযায়ী পরিবর্তন করুন। নাম না মিললে আয়োজকরা টিম রোস্টার বা লিডারবোর্ডে খেলোয়াড়কে সঠিকভাবে শনাক্ত করতে নাও পারেন।',
+  ],
+  "Roster saved. Confirm each name matches the player's current in-game name.": [
+    "Roster saved. Confirm each name matches the player's current in-game name.",
+    'রোস্টার সংরক্ষিত হয়েছে। প্রতিটি নাম খেলোয়াড়ের বর্তমান ইন-গেম নামের সঙ্গে মিলিয়ে নিন।',
+  ],
   'Player name must be 2 to 40 characters.': ['Player name must be 2 to 40 characters.', 'খেলোয়াড়ের নাম ২ থেকে ৪০ অক্ষরের হতে হবে।'],
   'Profile': ['Profile', 'প্রোফাইল'],
   'Registration History': ['Registration History', 'নিবন্ধনের ইতিহাস'],
@@ -125,6 +137,7 @@ const copy: Record<string, [string, string]> = {
   'Tournaments': ['Tournaments', 'টুর্নামেন্ট'],
   'Type your full name to confirm': ['Type your full name to confirm', 'নিশ্চিত করতে আপনার পুরো নাম লিখুন'],
   'Unable to save. Please try again.': ['Unable to save. Please try again.', 'সংরক্ষণ করা যায়নি। আবার চেষ্টা করুন।'],
+  'Unable to sign out. Please try again.': ['Unable to sign out. Please try again.', 'সাইন আউট করা যায়নি। আবার চেষ্টা করুন।'],
   'Verified': ['Verified', 'যাচাইকৃত'],
   'Waiting for payment approval': ['Waiting for payment approval', 'পেমেন্ট অনুমোদনের অপেক্ষায়'],
   'Welcome, {name}': ['Welcome, {name}', 'স্বাগতম, {name}'],
