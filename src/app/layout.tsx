@@ -65,15 +65,22 @@ const notoSansBengali = Noto_Sans_Bengali({
   preload: false,
 });
 
-export const metadata: Metadata = {
-  title: 'Baliadangi BOOYAH Cup R1 — Free Fire Tournament',
-  description: 'Official community tournament registration, payment verification, and match room portal.',
-  icons: {
-    icon: '/images/logos/bbc-icon.png',
-    shortcut: '/images/logos/bbc-icon.png',
-    apple: '/images/logos/bbc-icon.png',
-  },
-};
+export async function generateMetadata(): Promise<Metadata> {
+  const locale = (await cookies()).get('bbc-language')?.value === 'bn' ? 'bn' : 'en';
+  return {
+    title: locale === 'bn'
+      ? 'বালিয়াডাঙ্গী বুয়াহ কাপ R1 — ফ্রি ফায়ার টুর্নামেন্ট'
+      : 'Baliadangi BOOYAH Cup R1 — Free Fire Tournament',
+    description: locale === 'bn'
+      ? 'অফিশিয়াল কমিউনিটি টুর্নামেন্ট নিবন্ধন, পেমেন্ট যাচাই ও ম্যাচ রুম পোর্টাল।'
+      : 'Official community tournament registration, payment verification, and match room portal.',
+    icons: {
+      icon: '/images/logos/bbc-icon.png',
+      shortcut: '/images/logos/bbc-icon.png',
+      apple: '/images/logos/bbc-icon.png',
+    },
+  };
+}
 
 export default async function RootLayout({ children }: { children: React.ReactNode }) {
   const localeCookie = (await cookies()).get('bbc-language')?.value;

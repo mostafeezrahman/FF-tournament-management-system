@@ -156,6 +156,10 @@ body[data-language='bn'] .font-sans {
   font-family: 'Noto Sans Bengali', 'Hind Siliguri', 'Nirmala UI', 'Vrinda', sans-serif;
 }
 
+.not-found-heading {
+  font-family: var(--font-booyah), var(--font-space-grotesk), sans-serif;
+}
+
 body[data-language='bn'] .team-details-print {
   font-family: 'Noto Sans Bengali', 'Hind Siliguri', 'Nirmala UI', 'Vrinda', sans-serif;
 }

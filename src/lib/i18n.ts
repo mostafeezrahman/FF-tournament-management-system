@@ -2,6 +2,16 @@ export type Locale = 'en' | 'bn';
 
 const bn: Record<string, string> = {
   'Home': 'হোম',
+  'Page not found': 'পাতা পাওয়া যায়নি',
+  'Wrong drop zone': 'ভুল ড্রপ জোন',
+  'This page has left the arena': 'এই পাতাটি অ্যারেনা থেকে চলে গেছে',
+  'The link may be outdated, incomplete, or pointing to a page that no longer exists.': 'লিংকটি পুরনো, অসম্পূর্ণ বা এমন একটি পাতায় নির্দেশ করতে পারে যা আর নেই।',
+  'Back to home': 'হোমে ফিরে যান',
+  'Registration & status': 'নিবন্ধন ও স্ট্যাটাস',
+  'Helpful links': 'সহায়ক লিংক',
+  'Battle timeline': 'ব্যাটল টাইমলাইন',
+  'Check the next tournament deadline': 'পরবর্তী টুর্নামেন্টের সময়সীমা দেখুন',
+  'View live tournament standings': 'লাইভ টুর্নামেন্টের অবস্থান দেখুন',
   'DEADLINE': 'সময়সীমা', 'DEADLINES': 'সময়সীমা',
   'Next deadline countdown': 'পরবর্তী সময়সীমার কাউন্টডাউন',
   'NEXT DEADLINE': 'পরবর্তী সময়সীমা', 'TOURNAMENT START': 'টুর্নামেন্ট শুরু',
