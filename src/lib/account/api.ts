@@ -27,6 +27,7 @@ export interface AccountSession {
 export interface TeamPlayer {
   name: string;
   uid: string;
+  kills?: number;
 }
 
 export interface AccountTeam {
@@ -34,6 +35,7 @@ export interface AccountTeam {
   name: string;
   leaderName: string;
   leaderUid: string;
+  leaderKills?: number;
   players: TeamPlayer[];
   substitute: TeamPlayer | null;
 }
@@ -43,6 +45,7 @@ export interface TeamInput {
   name: string;
   leaderName: string;
   leaderUid: string;
+  leaderKills: number;
   players: TeamPlayer[];
   substitute: TeamPlayer | null;
 }
@@ -57,6 +60,7 @@ export interface AccountRegistration {
   substitute?: TeamPlayer | null;
   registrationStatus: RegistrationStatus;
   paymentStatus: PaymentStatus;
+  rejectionReason?: string;
   nextMatch: string;
   totalPoints: number;
   accountLabel?: string;
@@ -199,6 +203,7 @@ export async function saveTeam(input: TeamInput): Promise<AccountTeam> {
     name: input.name,
     leaderName: input.leaderName,
     leaderUid: input.leaderUid,
+    leaderKills: input.leaderKills,
     players: input.players,
     substitute: input.substitute,
   });

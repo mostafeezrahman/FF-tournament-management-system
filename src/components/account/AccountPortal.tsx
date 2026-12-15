@@ -58,14 +58,19 @@ function defaultTeamForm(profile: AccountProfile | null) {
     name: '',
     leaderName: profile?.fullName ?? '',
     leaderUid: profile?.uid ?? '',
+    leaderKills: '0',
     name2: '',
     uid2: '',
+    kills2: '0',
     name3: '',
     uid3: '',
+    kills3: '0',
     name4: '',
     uid4: '',
+    kills4: '0',
     substituteName: '',
     substituteUid: '',
+    substituteKills: '0',
   };
 }
 
@@ -75,14 +80,19 @@ function teamToForm(team: AccountTeam) {
     name: team.name,
     leaderName: team.leaderName,
     leaderUid: team.leaderUid,
+    leaderKills: String(team.leaderKills ?? 0),
     name2: team.players[0]?.name ?? '',
     uid2: team.players[0]?.uid ?? '',
+    kills2: String(team.players[0]?.kills ?? 0),
     name3: team.players[1]?.name ?? '',
     uid3: team.players[1]?.uid ?? '',
+    kills3: String(team.players[1]?.kills ?? 0),
     name4: team.players[2]?.name ?? '',
     uid4: team.players[2]?.uid ?? '',
+    kills4: String(team.players[2]?.kills ?? 0),
     substituteName: team.substitute?.name ?? '',
     substituteUid: team.substitute?.uid ?? '',
+    substituteKills: String(team.substitute?.kills ?? 0),
   };
 }
 
@@ -114,6 +124,7 @@ export function AccountPortal({ page }: { page: AccountPageKey }) {
   const isPublicPage = publicAccountPages.has(page);
 
   const [auth, setAuth] = useState({ fullName: '', email: '', password: '', confirm: '' });
+  const [authReturnTo, setAuthReturnTo] = useState('/');
   const [authErrors, setAuthErrors] = useState<Record<string, string>>({});
   const [profileForm, setProfileForm] = useState({ fullName: '', phone: '', ign: '', uid: '' });
   const [profileErrors, setProfileErrors] = useState<Record<string, string>>({});
@@ -130,7 +141,7 @@ export function AccountPortal({ page }: { page: AccountPageKey }) {
   const loadAccount = useCallback(async () => {
     const needsProfile = ['profile', 'team', 'settings'].includes(page);
     const needsTeams = page === 'team' || page === 'tournaments';
-    const needsRegistrations = page === 'team' || page === 'tournaments' || page === 'settings';
+    const needsRegistrations = ['profile', 'team', 'tournaments', 'settings'].includes(page);
     const needsSessions = page === 'settings';
     const [nextProfile, nextTeams, nextRegistrations, nextSessions] = await Promise.all([
       needsProfile ? getProfile() : Promise.resolve(null),
@@ -212,6 +223,11 @@ export function AccountPortal({ page }: { page: AccountPageKey }) {
       else if (message === 'google-failed') setSigninNotice('Google sign-in failed. Please try again.');
     }
   }, [page]);
+
+  useEffect(() => {
+    if (!isPublicPage) return;
+    setAuthReturnTo(safeAccountReturnPath(new URLSearchParams(window.location.search).get('next')));
+  }, [isPublicPage, page]);
 
   useEffect(() => {
     if (page === 'reset-password') {
@@ -312,7 +328,7 @@ export function AccountPortal({ page }: { page: AccountPageKey }) {
     setToast(t(page === 'signup' ? 'Your account was created.' : 'Welcome, {name}', { name: nextSession.fullName.split(/\s+/)[0] }));
     setModal(null);
     const returnTo = safeAccountReturnPath(new URLSearchParams(window.location.search).get('next'));
-    router.push(returnTo);
+    router.push(returnTo === '/profile' ? '/' : returnTo);
   };
 
   const sendPasswordReset = async () => {
@@ -376,12 +392,17 @@ export function AccountPortal({ page }: { page: AccountPageKey }) {
     const errors: Record<string, string> = {
       name: validateTeamName(form.name),
       leaderUid: validateUid(form.leaderUid, true),
+      leaderKills: validateKills(form.leaderKills),
       name2: validatePlayerName(form.name2),
       uid2: validateUid(form.uid2, true),
+      kills2: validateKills(form.kills2),
       name3: validatePlayerName(form.name3),
       uid3: validateUid(form.uid3, true),
+      kills3: validateKills(form.kills3),
       name4: validatePlayerName(form.name4),
       uid4: validateUid(form.uid4, true),
+      kills4: validateKills(form.kills4),
+      substituteKills: validateKills(form.substituteKills),
     };
     if (Boolean(form.substituteName.trim()) !== Boolean(form.substituteUid.trim())) {
       errors.substituteName = form.substituteName.trim() ? '' : 'This field is required.';
@@ -412,13 +433,14 @@ export function AccountPortal({ page }: { page: AccountPageKey }) {
       name: teamForm.name,
       leaderName: teamForm.leaderName,
       leaderUid: teamForm.leaderUid,
+      leaderKills: Number(teamForm.leaderKills),
       players: [
-        { name: teamForm.name2, uid: teamForm.uid2 },
-        { name: teamForm.name3, uid: teamForm.uid3 },
-        { name: teamForm.name4, uid: teamForm.uid4 },
+        { name: teamForm.name2, uid: teamForm.uid2, kills: Number(teamForm.kills2) },
+        { name: teamForm.name3, uid: teamForm.uid3, kills: Number(teamForm.kills3) },
+        { name: teamForm.name4, uid: teamForm.uid4, kills: Number(teamForm.kills4) },
       ],
       substitute: teamForm.substituteName.trim()
-        ? { name: teamForm.substituteName, uid: teamForm.substituteUid }
+        ? { name: teamForm.substituteName, uid: teamForm.substituteUid, kills: Number(teamForm.substituteKills) }
         : null,
     };
     setSaving(true);
@@ -694,7 +716,7 @@ export function AccountPortal({ page }: { page: AccountPageKey }) {
         </form>
         <p className={styles.authSwitch}>
           {t(page === 'signup' ? 'Already have an account?' : 'No account yet?')}{' '}
-          <Link href={`${page === 'signup' ? '/signin' : '/signup'}?next=${encodeURIComponent(safeAccountReturnPath(new URLSearchParams(window.location.search).get('next')))}`}>
+          <Link href={`${page === 'signup' ? '/signin' : '/signup'}?next=${encodeURIComponent(authReturnTo)}`}>
             {t(page === 'signup' ? 'Sign in' : 'Sign up')}
           </Link>
         </p>
@@ -720,6 +742,27 @@ export function AccountPortal({ page }: { page: AccountPageKey }) {
             })}
             <div className={styles.formActions}><button type="submit" className={styles.primaryButton} disabled={saving}>{saving ? t('Loading...') : t('Save changes')}</button></div>
           </form>
+        </section>
+        <section className={styles.panel}>
+          <div className={styles.sectionHeading}><div><h2>{t('Registration status')}</h2><p>{t('Check your tournament payment approval status.')}</p></div></div>
+          {registrations.length ? (
+            <div className={styles.registrationList}>
+              {registrations.map((registration) => (
+                <article key={registration.id} className={styles.registrationCard}>
+                  <div className={styles.registrationTop}>
+                    <div className={styles.registrationTitle}>
+                      <h3>{registration.tournament}</h3>
+                      <p>{registration.team} · {registration.mode}</p>
+                    </div>
+                    {paymentChip(registration)}
+                  </div>
+                  {registration.paymentStatus === 'REJECTED' && registration.rejectionReason && (
+                    <p className={styles.rejectionReason}><strong>{t('Reason')}:</strong> {registration.rejectionReason}</p>
+                  )}
+                </article>
+              ))}
+            </div>
+          ) : <p className={styles.emptyStatus}>{t('No registrations yet')}</p>}
         </section>
       </>
     );
@@ -753,20 +796,28 @@ export function AccountPortal({ page }: { page: AccountPageKey }) {
               <h3 className={styles.subsectionTitle}>{t('Leader: you')}</h3>
             </div>
             {field('Full name', teamForm.leaderName, () => undefined, '', { readOnly: true })}
-            {field('Leader UID', teamForm.leaderUid, (value) => { const next = { ...teamForm, leaderUid: value }; setTeamForm(next); setTeamErrors(validateTeam(next)); }, teamErrors.leaderUid)}
+            <div className={styles.formPair}>
+              {field('Leader UID', teamForm.leaderUid, (value) => { const next = { ...teamForm, leaderUid: value }; setTeamForm(next); setTeamErrors(validateTeam(next)); }, teamErrors.leaderUid)}
+              {field('Leader kills', teamForm.leaderKills, (value) => { const next = { ...teamForm, leaderKills: value }; setTeamForm(next); setTeamErrors(validateTeam(next)); }, teamErrors.leaderKills, { type: 'number' })}
+            </div>
             {playerNames.map((label, index) => {
               const nameField = `name${index + 2}` as keyof typeof teamForm;
               const uidField = `uid${index + 2}` as keyof typeof teamForm;
+              const killsField = `kills${index + 2}` as keyof typeof teamForm;
               return (
                 <div className={styles.formPair} key={label}>
                   {field(label, teamForm[nameField], (value) => { const next = { ...teamForm, [nameField]: value }; setTeamForm(next); setTeamErrors(validateTeam(next)); }, teamErrors[nameField])}
                   {field(playerUids[index], teamForm[uidField], (value) => { const next = { ...teamForm, [uidField]: value }; setTeamForm(next); setTeamErrors(validateTeam(next)); }, teamErrors[uidField])}
+                  {field(`Player ${index + 2} kills`, teamForm[killsField], (value) => { const next = { ...teamForm, [killsField]: value }; setTeamForm(next); setTeamErrors(validateTeam(next)); }, teamErrors[killsField], { type: 'number' })}
                 </div>
               );
             })}
             <div className={styles.formFullWidth}><h3 className={styles.subsectionTitle}>{t('Optional substitute')}</h3></div>
-            {field('Substitute name', teamForm.substituteName, (value) => { const next = { ...teamForm, substituteName: value }; setTeamForm(next); setTeamErrors(validateTeam(next)); }, teamErrors.substituteName)}
-            {field('Substitute UID', teamForm.substituteUid, (value) => { const next = { ...teamForm, substituteUid: value }; setTeamForm(next); setTeamErrors(validateTeam(next)); }, teamErrors.substituteUid)}
+            <div className={styles.formPair}>
+              {field('Substitute name', teamForm.substituteName, (value) => { const next = { ...teamForm, substituteName: value }; setTeamForm(next); setTeamErrors(validateTeam(next)); }, teamErrors.substituteName)}
+              {field('Substitute UID', teamForm.substituteUid, (value) => { const next = { ...teamForm, substituteUid: value }; setTeamForm(next); setTeamErrors(validateTeam(next)); }, teamErrors.substituteUid)}
+              {field('Substitute kills', teamForm.substituteKills, (value) => { const next = { ...teamForm, substituteKills: value }; setTeamForm(next); setTeamErrors(validateTeam(next)); }, teamErrors.substituteKills, { type: 'number' })}
+            </div>
             <div className={styles.formActions}><button type="submit" className={styles.primaryButton} disabled={saving}>{saving ? t('Loading...') : t('Save team')}</button></div>
           </form>
         </section>
@@ -812,9 +863,9 @@ export function AccountPortal({ page }: { page: AccountPageKey }) {
                   <div className={styles.teamCardHeader}><span className={styles.teamMark}><Users size={20} aria-hidden="true" /></span><span className={styles.teamMemberCount}>{team.players.length + 1 + Number(Boolean(team.substitute))} {t('Team')}</span></div>
                   <h3>{team.name}</h3>
                   <ul className={styles.roster}>
-                    <RosterMember name={team.leaderName} uid={team.leaderUid} label={t('Leader: you')} />
-                    {team.players.map((player, index) => <RosterMember key={player.uid} name={player.name} uid={player.uid} label={`${t('Player')} ${index + 2}`} />)}
-                    {team.substitute && <RosterMember name={team.substitute.name} uid={team.substitute.uid} label={t('Optional substitute')} />}
+                    <RosterMember name={team.leaderName} uid={team.leaderUid} killsText={`${team.leaderKills ?? 0} ${t((team.leaderKills ?? 0) === 1 ? 'Kill' : 'Kills')}`} label={t('Leader: you')} />
+                    {team.players.map((player, index) => <RosterMember key={player.uid} name={player.name} uid={player.uid} killsText={`${player.kills ?? 0} ${t((player.kills ?? 0) === 1 ? 'Kill' : 'Kills')}`} label={`${t('Player')} ${index + 2}`} />)}
+                    {team.substitute && <RosterMember name={team.substitute.name} uid={team.substitute.uid} killsText={`${team.substitute.kills ?? 0} ${t((team.substitute.kills ?? 0) === 1 ? 'Kill' : 'Kills')}`} label={t('Optional substitute')} />}
                   </ul>
                   <div className={styles.teamActions}>
                     <button type="button" className={styles.secondaryButton} onClick={() => { setTeamForm(teamToForm(team)); setTeamErrors({}); setEditingTeam(true); }}>{t('Edit')}</button>
@@ -959,8 +1010,15 @@ export function AccountPortal({ page }: { page: AccountPageKey }) {
   );
 }
 
-function RosterMember({ name, uid, label }: { name: string; uid: string; label: string }) {
-  return <li><span className={styles.rosterIcon}><Gamepad2 size={15} aria-hidden="true" /></span><span className={styles.rosterInfo}><strong>{name}</strong><small>{label} · UID {uid}</small></span></li>;
+function RosterMember({ name, uid, label, killsText }: { name: string; uid: string; label: string; killsText?: string }) {
+  return <li><span className={styles.rosterIcon}><Gamepad2 size={15} aria-hidden="true" /></span><span className={styles.rosterInfo}><strong>{name}</strong><small>{label}{killsText ? ` · ${killsText}` : ''} · UID {uid}</small></span></li>;
+}
+
+function validateKills(value: string): string {
+  const kills = Number(value);
+  return value.trim() && Number.isInteger(kills) && kills >= 0 && kills <= 9999
+    ? ''
+    : 'Kills must be a whole number from 0 to 9999.';
 }
 
 function EmptyState({ title, description, action }: { title: string; description: string; action?: React.ReactNode }) {

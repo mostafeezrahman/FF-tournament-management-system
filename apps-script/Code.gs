@@ -932,6 +932,7 @@ function handleAccountSaveTeam_(token, payload) {
   if (leaderName.length < 2 || leaderName.length > 60 || !/^\d{8,12}$/.test(leaderUid)) {
     throw userError_('Leader details are invalid.');
   }
+  const leaderKills = accountTeamKills_(payload.leaderKills);
   if (players.length !== 3) throw userError_('A team must contain exactly three additional players.');
   const cleanPlayers = players.map(function (player) {
     const playerName = String(player && player.name || '').trim().replace(/\s+/g, ' ');
@@ -939,7 +940,7 @@ function handleAccountSaveTeam_(token, payload) {
     if (playerName.length < 2 || playerName.length > 40 || !/^\d{8,12}$/.test(playerUid)) {
       throw userError_('Every player needs a valid name and 8 to 12 digit UID.');
     }
-    return { name: playerName, uid: playerUid };
+    return { name: playerName, uid: playerUid, kills: accountTeamKills_(player && player.kills) };
   });
   let substitute = null;
   if (substituteInput) {
@@ -948,12 +949,12 @@ function handleAccountSaveTeam_(token, payload) {
     if (substituteName.length < 2 || substituteName.length > 40 || !/^\d{8,12}$/.test(substituteUid)) {
       throw userError_('Substitute name and UID must both be valid.');
     }
-    substitute = { name: substituteName, uid: substituteUid };
+    substitute = { name: substituteName, uid: substituteUid, kills: accountTeamKills_(substituteInput.kills) };
   }
   const uids = [leaderUid].concat(cleanPlayers.map(function (player) { return player.uid; }));
   if (substitute) uids.push(substitute.uid);
   if (new Set(uids).size !== uids.length) throw userError_('Each player must have a different UID.');
-  const team = { id: id, name: name, leaderName: leaderName, leaderUid: leaderUid, players: cleanPlayers, substitute: substitute };
+  const team = { id: id, name: name, leaderName: leaderName, leaderUid: leaderUid, leaderKills: leaderKills, players: cleanPlayers, substitute: substitute };
   const sheet = accountSheet_(SHEET_NAMES.ACCOUNT_TEAMS);
   const rows = sheet.getDataRange().getValues();
   let targetRow = 0;
@@ -972,6 +973,21 @@ function handleAccountSaveTeam_(token, payload) {
   }
   accountAppendHistory_(session.userId, targetRow ? 'Team updated' : 'Team created', name);
   return { ok: true, data: team };
+}
+
+function accountTeamKills_(value) {
+  if (value === undefined || value === null || value === '') return 0;
+  if (typeof value !== 'number' && typeof value !== 'string') {
+    throw userError_('Kills must be a whole number from 0 to 9999.');
+  }
+  if (typeof value === 'string' && !/^\d+$/.test(value.trim())) {
+    throw userError_('Kills must be a whole number from 0 to 9999.');
+  }
+  const kills = Number(value);
+  if (!Number.isInteger(kills) || kills < 0 || kills > 9999) {
+    throw userError_('Kills must be a whole number from 0 to 9999.');
+  }
+  return kills;
 }
 
 function handleAccountDeleteTeam_(token, payload) {
@@ -1012,13 +1028,17 @@ function handleAccountListRegistrations_(token) {
   const leaderboard = readLeaderboardData_(false).modes;
   const paymentsByRegistration = {};
   for (let i = 1; i < payments.length; i++) {
-    paymentsByRegistration[String(payments[i][1])] = String(payments[i][6] || 'NONE').toUpperCase();
+    paymentsByRegistration[String(payments[i][1])] = {
+      status: String(payments[i][6] || 'NONE').toUpperCase(),
+      rejectionReason: String(payments[i][10] || ''),
+    };
   }
   const output = [];
   for (let i = 1; i < registrations.length; i++) {
     const row = registrations[i];
     if (String(row[13] || '') !== session.userId) continue;
-    const paymentStatus = paymentsByRegistration[String(row[0])] || 'NONE';
+    const payment = paymentsByRegistration[String(row[0])] || { status: 'NONE', rejectionReason: '' };
+    const paymentStatus = payment.status;
     const status = String(row[9] || '').toUpperCase();
     const mode = String(row[2] || 'SOLO').toUpperCase();
     const parsedPlayers = safeJsonParse_(String(row[6] || ''), []);
@@ -1042,6 +1062,7 @@ function handleAccountListRegistrations_(token) {
         : null,
       registrationStatus: status === 'REJECTED' ? 'CANCELLED' : 'ACTIVE',
       paymentStatus: ['APPROVED', 'PENDING', 'REJECTED'].includes(paymentStatus) ? paymentStatus : 'NONE',
+      rejectionReason: paymentStatus === 'REJECTED' ? payment.rejectionReason : '',
       nextMatch: nextMatch ? nextMatch.startAt : '',
       totalPoints: accountRegistrationPoints_(leaderboard[mode], String(row[0])),
     });
