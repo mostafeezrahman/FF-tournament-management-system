@@ -516,6 +516,13 @@
   cursor: wait;
 }
 
+.accountConfirmError {
+  margin-bottom: 16px;
+  color: #ffb1ba;
+  font-size: 13px;
+  line-height: 1.45;
+}
+
 .menuButton {
   width: 44px;
   height: 44px;

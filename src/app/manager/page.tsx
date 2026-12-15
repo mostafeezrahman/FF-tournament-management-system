@@ -173,6 +173,7 @@ export default function ManagerDashboardPage() {
   }, [loadOverview]);
 
   const handleLogout = async () => {
+    if (!window.confirm('Are you sure you want to sign out?')) return;
     await fetch('/api/manager/logout', { method: 'POST' });
     router.push('/manager/login');
   };
