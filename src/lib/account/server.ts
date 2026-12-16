@@ -45,7 +45,7 @@ export function setAccountSessionCookie(response: NextResponse, rawToken: string
   response.cookies.set(ACCOUNT_COOKIE_NAME, signSessionCookie(rawToken), {
     httpOnly: true,
     secure: process.env.NODE_ENV === 'production',
-    sameSite: 'strict',
+    sameSite: 'lax',
     path: '/',
     maxAge: ACCOUNT_SESSION_SECONDS,
   });

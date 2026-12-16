@@ -9,7 +9,7 @@ import {
 import type { JsonWebKey as CryptoJsonWebKey } from 'node:crypto';
 import { NextRequest, NextResponse } from 'next/server';
 import { callAppsScript, signSessionCookie, verifyAndExtractSessionCookie } from '@/lib/appsScript';
-import { ACCOUNT_COOKIE_NAME, ACCOUNT_SESSION_SECONDS } from '@/lib/account/server';
+import { setAccountSessionCookie } from '@/lib/account/server';
 import { safeAccountReturnPath } from '@/lib/account/returnTo';
 
 export const runtime = 'nodejs';
@@ -270,13 +270,7 @@ async function finishGoogleSignIn(request: NextRequest): Promise<NextResponse> {
     );
     const success = NextResponse.redirect(new URL(returnTo, urls.appBaseUrl));
     clearStateCookie(success);
-    success.cookies.set(ACCOUNT_COOKIE_NAME, signSessionCookie(sessionToken), {
-      httpOnly: true,
-      secure: process.env.NODE_ENV === 'production',
-      sameSite: 'strict',
-      path: '/',
-      maxAge: ACCOUNT_SESSION_SECONDS,
-    });
+    setAccountSessionCookie(success, sessionToken);
     return success;
   } catch (error) {
     console.error('[account-google] OAuth callback failed', {

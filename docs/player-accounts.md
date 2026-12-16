@@ -6,7 +6,7 @@ The player account UI uses a server-backed account API. The browser only calls `
 
 - Email/password sign-up and sign-in; passwords are salted and hashed with Node.js `scrypt` before they reach Apps Script.
 - Google sign-in using an OAuth 2.0 web client. The callback validates Google's ID-token signature, audience, issuer, expiry, email verification, nonce, and PKCE state before linking an account.
-- HttpOnly, SameSite=Strict, signed account cookies; the underlying random session token is stored as a SHA-256 hash in Sheets and expires after 14 days.
+- HttpOnly, SameSite=Lax, signed account cookies; Lax allows the session cookie on the first-page request after returning from Google OAuth. The underlying random session token is stored as a SHA-256 hash in Sheets and expires after 14 days.
 - Profile and team CRUD scoped to the authenticated user; the profile shows payment approval status and rejection reasons; saving a My Team roster updates matching owned tournament registrations by player UID and synchronizes linked leaderboard entries, while roster kill totals remain manager-sourced; My Tournaments includes the Team Code and phone credential lookup; device-session listing and revocation; password change and one-time email reset; account deletion anonymizes the account and keeps tournament records.
 - The leaderboard page, JSON feed, and realtime subscription token require an active account session.
 - New tournament registrations require an active signed-in player account and are associated with that account. Existing registrations are not automatically linked.
