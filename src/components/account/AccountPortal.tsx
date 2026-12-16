@@ -5,7 +5,7 @@ import Image from 'next/image';
 import { useRouter } from 'next/navigation';
 import {
   ArrowRight, ChevronRight, CircleUserRound,
-  Gamepad2, KeyRound, Laptop, Mail, Plus, Shield,
+  Gamepad2, KeyRound, Laptop, Mail, Shield,
   Pencil, ShieldAlert, Star, Trash2, Trophy, User, UserPlus, Users, X,
 } from 'lucide-react';
 import { useCallback, useEffect, useState, type FormEvent, type ReactNode } from 'react';
@@ -138,7 +138,7 @@ export function AccountPortal({ page }: { page: AccountPageKey }) {
   const [teamErrors, setTeamErrors] = useState<Record<string, string>>({});
   const [passwordForm, setPasswordForm] = useState({ current: '', next: '', confirm: '' });
   const [passwordErrors, setPasswordErrors] = useState<Record<string, string>>({});
-  const [addingPassword, setAddingPassword] = useState(false);
+  const [passwordSubmitError, setPasswordSubmitError] = useState('');
   const [passwordShown, setPasswordShown] = useState<Record<string, boolean>>({});
 
   const warningRegistrations = registrations.filter(({ registrationStatus, paymentStatus }) =>
@@ -431,6 +431,10 @@ export function AccountPortal({ page }: { page: AccountPageKey }) {
 
   const saveTeamForm = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
+    if (!teamForm.id) {
+      setFormError(t('Unable to save. Please try again.'));
+      return;
+    }
     const errors = validateTeam(teamForm);
     setTeamErrors(errors);
     if (Object.values(errors).some(Boolean)) return;
@@ -533,6 +537,7 @@ export function AccountPortal({ page }: { page: AccountPageKey }) {
 
   const savePassword = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
+    setPasswordSubmitError('');
     const errors = {
       current: profile?.passwordSet ? validatePassword(passwordForm.current) : '',
       next: validatePassword(passwordForm.next),
@@ -544,15 +549,19 @@ export function AccountPortal({ page }: { page: AccountPageKey }) {
     try {
       await changePassword(passwordForm.current, passwordForm.next);
       setPasswordForm({ current: '', next: '', confirm: '' });
+      setPasswordErrors({});
       setProfile((current) => current ? { ...current, passwordSet: true } : current);
-      setAddingPassword(false);
       setToast(t(profile?.passwordSet ? 'Your password was changed.' : 'Password added'));
     } catch (error) {
+      const currentPasswordIncorrect = error instanceof Error &&
+        error.message === 'Your current password is incorrect.';
       setPasswordErrors((current) => ({
         ...current,
-        current: error instanceof Error && error.message === 'Your current password is incorrect.'
-          ? 'Your current password is incorrect.' : 'Unable to save. Please try again.',
+        current: currentPasswordIncorrect && profile?.passwordSet ? 'Your current password is incorrect.' : '',
       }));
+      if (!currentPasswordIncorrect || !profile?.passwordSet) {
+        setPasswordSubmitError(t('Unable to save. Please try again.'));
+      }
     } finally {
       setSaving(false);
     }
@@ -626,7 +635,7 @@ export function AccountPortal({ page }: { page: AccountPageKey }) {
             name={id}
             type={shown ? 'text' : 'password'}
             value={value}
-            autoComplete={label === 'Confirm password' || page === 'signup' || page === 'reset-password' ? 'new-password' : 'current-password'}
+            autoComplete={label === 'Current password' || (label === 'Password' && page === 'signin') ? 'current-password' : 'new-password'}
             onChange={(event) => onChange(event.target.value)}
             aria-invalid={Boolean(error)}
             aria-describedby={error ? `${id}-error` : undefined}
@@ -819,6 +828,43 @@ export function AccountPortal({ page }: { page: AccountPageKey }) {
             </div>
           ) : <p className={styles.emptyStatus}>{t('No registrations yet')}</p>}
         </section>
+        {profile && (
+          <section className={styles.panel}>
+            <div className={styles.sectionHeading}>
+              <div><h2>{t(profile.passwordSet ? 'Change password' : 'Set password')}</h2></div>
+            </div>
+            <form className={styles.formGrid} onSubmit={savePassword} noValidate>
+              {profile.passwordSet && passwordField('Current password', 'profileCurrent', passwordForm.current, passwordErrors.current, (value) => {
+                setPasswordForm((current) => ({ ...current, current: value }));
+                setPasswordErrors((current) => ({ ...current, current: validatePassword(value) }));
+                setPasswordSubmitError('');
+              })}
+              {passwordField('New password', 'profileNext', passwordForm.next, passwordErrors.next, (value) => {
+                setPasswordForm((current) => ({ ...current, next: value }));
+                setPasswordErrors((current) => ({
+                  ...current,
+                  next: validatePassword(value),
+                  confirm: passwordForm.confirm === value ? '' : 'Passwords do not match.',
+                }));
+                setPasswordSubmitError('');
+              })}
+              {passwordField('Confirm password', 'profileConfirm', passwordForm.confirm, passwordErrors.confirm, (value) => {
+                setPasswordForm((current) => ({ ...current, confirm: value }));
+                setPasswordErrors((current) => ({
+                  ...current,
+                  confirm: passwordForm.next === value ? '' : 'Passwords do not match.',
+                }));
+                setPasswordSubmitError('');
+              })}
+              {passwordSubmitError && <p className={styles.formError} role="alert">{t(passwordSubmitError)}</p>}
+              <div className={styles.formActions}>
+                <button className={styles.primaryButton} type="submit" disabled={saving}>
+                  {saving ? t('Loading...') : t(profile.passwordSet ? 'Change password' : 'Set password')}
+                </button>
+              </div>
+            </form>
+          </section>
+        )}
       </>
     );
   };
@@ -835,16 +881,11 @@ export function AccountPortal({ page }: { page: AccountPageKey }) {
       {!editingTeam && (
         <div className={styles.sectionHeading}>
           <div><h2>{t('My Team')}</h2><p>{registrations.length ? `${registrations.length} ${t('Registered teams')}` : teams.length ? `${teams.length} ${t('Team')}` : t('No teams yet')}</p></div>
-          {!registrations.length && (
-            <button type="button" className={styles.primaryButton} onClick={() => { setTeamForm(defaultTeamForm(profile)); setTeamErrors({}); setEditingTeam(true); }}>
-              <Plus size={17} aria-hidden="true" />{t('Create team')}
-            </button>
-          )}
         </div>
       )}
       {editingTeam ? (
         <section className={styles.panel}>
-          <div className={styles.sectionHeading}><div><h2>{t(teamForm.id ? 'Edit team' : 'Create team')}</h2></div><button type="button" className={styles.iconButton} aria-label={t('Cancel')} onClick={() => { setEditingTeam(false); setTeamErrors({}); }}><X size={17} aria-hidden="true" /></button></div>
+          <div className={styles.sectionHeading}><div><h2>{t('Edit team')}</h2></div><button type="button" className={styles.iconButton} aria-label={t('Cancel')} onClick={() => { setEditingTeam(false); setTeamErrors({}); setFormError(''); }}><X size={17} aria-hidden="true" /></button></div>
           <form className={styles.formGrid} onSubmit={saveTeamForm} noValidate>
             {field('Team name', teamForm.name, (value) => { const next = { ...teamForm, name: value }; setTeamForm(next); setTeamErrors(validateTeam(next)); }, teamErrors.name)}
             <div className={styles.formFullWidth}>
@@ -873,6 +914,7 @@ export function AccountPortal({ page }: { page: AccountPageKey }) {
               {field('Substitute UID', teamForm.substituteUid, (value) => { const next = { ...teamForm, substituteUid: value }; setTeamForm(next); setTeamErrors(validateTeam(next)); }, teamErrors.substituteUid)}
               {field('Substitute kills', teamForm.substituteKills, (value) => { const next = { ...teamForm, substituteKills: value }; setTeamForm(next); setTeamErrors(validateTeam(next)); }, teamErrors.substituteKills, { type: 'number' })}
             </div>
+            {formError && <p className={styles.formError} role="alert">{t(formError)}</p>}
             <div className={styles.formActions}><button type="submit" className={styles.primaryButton} disabled={saving}>{saving ? t('Loading...') : t('Save team')}</button></div>
           </form>
         </section>
@@ -969,14 +1011,18 @@ export function AccountPortal({ page }: { page: AccountPageKey }) {
                     {team.substitute && <RosterMember name={team.substitute.name} uid={team.substitute.uid} killsText={`${team.substitute.kills ?? 0} ${t((team.substitute.kills ?? 0) === 1 ? 'Kill' : 'Kills')}`} label={t('Optional substitute')} />}
                   </ul>
                   <div className={styles.teamActions}>
-                    <button type="button" className={styles.secondaryButton} onClick={() => { setTeamForm(teamToForm(team)); setTeamErrors({}); setEditingTeam(true); }}>{t('Edit')}</button>
+                    <button type="button" className={styles.secondaryButton} onClick={() => { setTeamForm(teamToForm(team)); setTeamErrors({}); setFormError(''); setEditingTeam(true); }}>{t('Edit')}</button>
                     <button type="button" className={styles.dangerButton} onClick={() => { setSelectedTeam(team); setModal('team-delete'); }}><Trash2 size={15} aria-hidden="true" />{t('Delete')}</button>
                   </div>
                 </article>
               ))}
             </div>
           ) : registrations.length === 0 ? (
-            <EmptyState title={t('No teams yet')} description={t('Create a team or register for a tournament to get started.')} action={<button className={styles.primaryButton} type="button" onClick={() => { setTeamForm(defaultTeamForm(profile)); setTeamErrors({}); setEditingTeam(true); }}><Plus size={17} aria-hidden="true" />{t('Create team')}</button>} />
+            <EmptyState
+              title={t('No teams yet')}
+              description={t('Your teams and tournament records will appear here after you register on the public registration page.')}
+              action={<Link className={styles.primaryButton} href="/register">{t('Go to public registration')}<ArrowRight size={16} aria-hidden="true" /></Link>}
+            />
           ) : null}
         </>
       )}
@@ -1008,7 +1054,11 @@ export function AccountPortal({ page }: { page: AccountPageKey }) {
               </div>
             </article>
           ))}
-        </div> : <EmptyState title={t('No registrations yet')} description={t('Create a team or register for a tournament to get started.')} action={<div className={styles.emptyActions}><Link className={styles.primaryButton} href={teams.length ? '/register' : '/team'}>{teams.length ? t('Go to public registration') : t('Create team')}<ArrowRight size={16} aria-hidden="true" /></Link><Link href="/register" className={styles.secondaryButton}>{t('Go to public registration')}</Link></div>} />}
+        </div> : <EmptyState
+          title={t('No registrations yet')}
+          description={t('Your teams and tournament records will appear here after you register on the public registration page.')}
+          action={<Link className={styles.primaryButton} href="/register">{t('Go to public registration')}<ArrowRight size={16} aria-hidden="true" /></Link>}
+        />}
       </section>
     </>
   );
@@ -1019,18 +1069,9 @@ export function AccountPortal({ page }: { page: AccountPageKey }) {
         <div className={styles.sectionHeading}><div><h2>{t('Sign-in methods')}</h2><p>{t('Account')}</p></div></div>
         <div className={styles.methodList}>
           <div className={styles.methodRow}><span className={styles.methodIcon}><GoogleLogo /></span><div><strong>{t('Google account')}</strong><p>{profile?.googleLinked ? t('Google account linked') : t('Google account not linked')}</p></div>{statusChip(profile?.googleLinked ? 'Verified' : 'Pending', profile?.googleLinked ? 'success' : 'neutral')}</div>
-          <div className={styles.methodRow}><span className={styles.methodIcon}><Mail size={18} aria-hidden="true" /></span><div><strong>{t('Email and password')}</strong><p>{profile?.email}</p></div>{profile?.passwordSet ? <span className={styles.methodStatus}>{t('Active')}</span> : <button type="button" className={styles.textButton} onClick={() => setAddingPassword(true)}>{t('Add password')}</button>}</div>
+          <div className={styles.methodRow}><span className={styles.methodIcon}><Mail size={18} aria-hidden="true" /></span><div><strong>{t('Email and password')}</strong><p>{profile?.email}</p></div><span className={styles.methodStatus}>{t(profile?.passwordSet ? 'Active' : 'Not set')}</span></div>
         </div>
       </section>
-      {(profile?.passwordSet || addingPassword) && <section className={styles.panel}>
-        <div className={styles.sectionHeading}><div><h2>{t(profile?.passwordSet ? 'Change password' : 'Add password')}</h2></div></div>
-        <form className={styles.formGrid} onSubmit={savePassword} noValidate>
-          {profile?.passwordSet && field('Current password', passwordForm.current, (value) => { setPasswordForm((current) => ({ ...current, current: value })); setPasswordErrors((current) => ({ ...current, current: validatePassword(value) })); }, passwordErrors.current, { type: 'password' })}
-          {field('New password', passwordForm.next, (value) => { setPasswordForm((current) => ({ ...current, next: value })); setPasswordErrors((current) => ({ ...current, next: validatePassword(value), confirm: passwordForm.confirm === value ? '' : 'Passwords do not match.' })); }, passwordErrors.next, { type: 'password' })}
-          {field('Confirm password', passwordForm.confirm, (value) => { setPasswordForm((current) => ({ ...current, confirm: value })); setPasswordErrors((current) => ({ ...current, confirm: passwordForm.next === value ? '' : 'Passwords do not match.' })); }, passwordErrors.confirm, { type: 'password' })}
-          <div className={styles.formActions}><button className={styles.primaryButton} type="submit" disabled={saving}>{saving ? t('Loading...') : t(profile?.passwordSet ? 'Change password' : 'Add password')}</button></div>
-        </form>
-      </section>}
       <section className={styles.panel}>
         <div className={styles.sectionHeading}><div><h2>{t('Active sessions')}</h2><p>{deviceSessions.length}</p></div><button type="button" className={styles.secondaryButton} onClick={() => void signOutOther()} disabled={saving}>{t('Sign out all other devices')}</button></div>
         <div className={styles.sessionList}>

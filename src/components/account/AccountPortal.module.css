@@ -918,13 +918,6 @@
   line-height: 1.5;
 }
 
-.emptyActions {
-  display: flex;
-  flex-wrap: wrap;
-  justify-content: center;
-  gap: 8px;
-}
-
 .timeline {
   position: relative;
   display: grid;
