@@ -1,0 +1,422 @@
+.podium {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  align-items: end;
+  gap: clamp(8px, 2vw, 18px);
+  padding-top: 1.25rem;
+}
+
+.card {
+  --podium-accent: #dce7f4;
+  position: relative;
+  isolation: isolate;
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+  align-items: center;
+  justify-content: flex-start;
+  overflow: hidden;
+  padding: clamp(14px, 2vw, 22px) clamp(7px, 1.6vw, 16px) 15px;
+  border: 1px solid color-mix(in srgb, var(--podium-accent) 32%, transparent);
+  border-radius: 22px;
+  background:
+    linear-gradient(155deg, rgba(255, 255, 255, 0.1), rgba(255, 255, 255, 0.015) 48%),
+    linear-gradient(180deg, color-mix(in srgb, var(--podium-accent) 15%, #111114), #08080b 78%);
+  box-shadow: 0 24px 55px rgba(0, 0, 0, 0.48), inset 0 1px 0 rgba(255, 255, 255, 0.13);
+  color: #f7f8ff;
+  text-align: center;
+  cursor: pointer;
+  transition: transform 280ms ease, border-color 280ms ease, box-shadow 280ms ease;
+}
+
+.card::before {
+  position: absolute;
+  z-index: -1;
+  top: -105px;
+  left: 50%;
+  width: 220px;
+  height: 220px;
+  border-radius: 50%;
+  background: var(--podium-accent);
+  content: '';
+  filter: blur(72px);
+  opacity: 0.22;
+  pointer-events: none;
+  transform: translateX(-50%);
+}
+
+.card::after {
+  position: absolute;
+  z-index: -1;
+  inset: 0;
+  background-image:
+    linear-gradient(rgba(255, 255, 255, 0.025) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(255, 255, 255, 0.025) 1px, transparent 1px);
+  background-size: 24px 24px;
+  content: '';
+  mask-image: linear-gradient(to bottom, black, transparent 75%);
+  pointer-events: none;
+}
+
+.card:hover:not(:disabled) {
+  z-index: 1;
+  border-color: var(--podium-accent);
+  box-shadow: 0 28px 65px rgba(0, 0, 0, 0.52), 0 0 28px color-mix(in srgb, var(--podium-accent) 20%, transparent);
+  transform: translateY(-7px);
+}
+
+.card:focus-visible {
+  outline: 2px solid var(--podium-accent);
+  outline-offset: 3px;
+}
+
+.card:disabled {
+  cursor: default;
+}
+
+.silver {
+  --podium-accent: #dce7f4;
+  min-height: 330px;
+  order: 1;
+}
+
+.gold {
+  --podium-accent: #ffd36a;
+  z-index: 1;
+  min-height: 390px;
+  border-color: color-mix(in srgb, var(--podium-accent) 70%, transparent);
+  box-shadow: 0 26px 65px rgba(0, 0, 0, 0.52), 0 0 36px rgba(255, 211, 106, 0.17);
+  order: 2;
+}
+
+.bronze {
+  --podium-accent: #e99a79;
+  min-height: 255px;
+  order: 3;
+}
+
+.bronze .badge {
+  width: clamp(82px, 11vw, 125px);
+  margin-top: 8px;
+}
+
+.bronze .role {
+  margin-top: 5px;
+}
+
+.bronze .score {
+  margin-top: 8px;
+  padding-top: 4px;
+  font-size: clamp(1.05rem, 1.9vw, 1.5rem);
+}
+
+.bronze .stats {
+  margin-top: 8px;
+}
+
+.bronze .base {
+  padding-top: 13px;
+}
+
+.rank {
+  color: var(--podium-accent);
+  font-family: var(--font-space-mono), monospace;
+  font-size: clamp(0.52rem, 1.15vw, 0.72rem);
+  font-weight: 800;
+  letter-spacing: 0.12em;
+  line-height: 1.4;
+  text-transform: uppercase;
+}
+
+.badge {
+  display: block;
+  width: clamp(104px, 15vw, 160px);
+  height: auto;
+  aspect-ratio: 180 / 174;
+  margin: 11px auto 4px;
+  color: var(--podium-accent);
+  filter: drop-shadow(0 0 12px color-mix(in srgb, var(--podium-accent) 32%, transparent));
+}
+
+.gold .badge {
+  width: clamp(130px, 18vw, 190px);
+  margin-top: 13px;
+}
+
+.branch {
+  fill: none;
+  stroke: currentColor;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  stroke-width: 3.2;
+}
+
+.leaf {
+  fill: currentColor;
+  opacity: 0.92;
+}
+
+.number {
+  fill: currentColor;
+  font-size: 46px;
+  font-weight: 900;
+  letter-spacing: -2px;
+  text-anchor: middle;
+}
+
+.people {
+  fill: currentColor;
+}
+
+.nameWindow {
+  position: relative;
+  width: 100%;
+  overflow: hidden;
+  margin-top: 5px;
+}
+
+.teamName {
+  display: inline-block;
+  max-width: 100%;
+  color: #fff;
+  font-family: var(--font-space-grotesk), sans-serif;
+  font-size: clamp(1rem, 1.8vw, 1.45rem);
+  font-weight: 800;
+  letter-spacing: -0.035em;
+  line-height: 1.2;
+  text-shadow: 0 2px 12px rgba(0, 0, 0, 0.75);
+  white-space: nowrap;
+}
+
+.gold .teamName {
+  font-size: clamp(1.15rem, 2.1vw, 1.65rem);
+}
+
+.nameOverflowing .teamName {
+  width: max-content;
+  max-width: none;
+  padding-left: 100%;
+  animation: name-marquee var(--name-duration, 10s) linear infinite;
+}
+
+.nameWindow:hover .teamName,
+.nameWindow:focus-within .teamName {
+  animation-play-state: paused;
+}
+
+.role {
+  min-height: 1.3em;
+  margin-top: 7px;
+  color: #aab4ca;
+  font-size: 0.75rem;
+  line-height: 1.4;
+}
+
+.score {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 7px;
+  margin-top: 12px;
+  padding: 7px 0 0;
+  color: var(--podium-accent);
+  font-family: var(--font-booyah), var(--font-space-grotesk), sans-serif;
+  font-size: clamp(1.2rem, 2.2vw, 1.75rem);
+  font-weight: 800;
+  line-height: 1;
+  text-shadow: 0 0 18px color-mix(in srgb, var(--podium-accent) 26%, transparent);
+}
+
+.gold .score {
+  font-size: clamp(1.45rem, 2.7vw, 2.1rem);
+}
+
+.score small {
+  color: var(--podium-accent);
+  font-family: var(--font-space-mono), monospace;
+  font-size: 0.52rem;
+  letter-spacing: 0.08em;
+  opacity: 0.72;
+}
+
+.stats {
+  display: flex;
+  width: 100%;
+  justify-content: center;
+  gap: clamp(5px, 1vw, 12px);
+  margin-top: 11px;
+  color: #bdc5d5;
+  font-family: var(--font-space-mono), monospace;
+  font-size: clamp(0.48rem, 0.9vw, 0.62rem);
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+.stats span {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.stats svg {
+  width: 11px;
+  height: 11px;
+  color: var(--podium-accent);
+}
+
+.awaiting {
+  margin: 12px 0 auto;
+  color: #8792ad;
+  font-family: var(--font-space-mono), monospace;
+  font-size: 0.68rem;
+  text-transform: uppercase;
+}
+
+.base {
+  display: block;
+  box-sizing: content-box;
+  width: 78%;
+  height: 2px;
+  flex: 0 0 auto;
+  margin-top: auto;
+  padding-top: 17px;
+  background: linear-gradient(90deg, transparent, var(--podium-accent), transparent);
+  background-clip: content-box;
+  opacity: 0.75;
+}
+
+@keyframes name-marquee {
+  from {
+    transform: translateX(0);
+  }
+  to {
+    transform: translateX(-100%);
+  }
+}
+
+@media (max-width: 700px) {
+  .podium {
+    gap: 7px;
+    padding-top: 1rem;
+  }
+
+  .card {
+    min-height: 275px;
+    padding: 15px 5px 13px;
+    border-radius: 17px;
+  }
+
+  .gold {
+    min-height: 325px;
+  }
+
+  .bronze {
+    min-height: 220px;
+    padding: 12px 5px 10px;
+  }
+
+  .badge {
+    width: clamp(76px, 19vw, 124px);
+    margin-top: 9px;
+  }
+
+  .gold .badge {
+    width: clamp(100px, 23vw, 150px);
+  }
+
+  .bronze .badge {
+    width: clamp(56px, 14vw, 92px);
+    margin-top: 7px;
+  }
+
+  .teamName {
+    font-size: clamp(0.82rem, 2.5vw, 1.1rem);
+    max-width: 100%;
+    white-space: nowrap;
+  }
+
+  .gold .teamName {
+    font-size: clamp(0.95rem, 2.9vw, 1.3rem);
+  }
+
+  .role {
+    font-size: clamp(0.58rem, 1.7vw, 0.72rem);
+  }
+
+  .score {
+    gap: 4px;
+    padding: 7px 0 0;
+  }
+
+  .bronze .score {
+    margin-top: 7px;
+    padding-top: 3px;
+    font-size: clamp(1rem, 3.5vw, 1.25rem);
+  }
+
+  .score small {
+    font-size: 0.43rem;
+  }
+
+  .bronze .stats {
+    margin-top: 6px;
+  }
+
+  .bronze .base {
+    padding-top: 11px;
+  }
+}
+
+@media (max-width: 430px) {
+  .stats {
+    flex-direction: column;
+    gap: 3px;
+    margin-top: 8px;
+    font-size: 0.56rem;
+  }
+}
+
+@media (max-width: 380px) {
+  .podium {
+    gap: 5px;
+  }
+
+  .card {
+    padding-right: 3px;
+    padding-left: 3px;
+  }
+
+  .rank {
+    font-size: 0.47rem;
+    letter-spacing: 0.06em;
+  }
+
+  .teamName {
+    font-size: 0.76rem;
+  }
+
+  .gold .teamName {
+    font-size: 0.88rem;
+  }
+
+  .role {
+    font-size: 0.55rem;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .card {
+    transition: none;
+  }
+
+  .card:hover:not(:disabled) {
+    transform: none;
+  }
+
+  .nameOverflowing .teamName {
+    max-width: 100%;
+    padding-left: 0;
+    animation: none;
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
+}

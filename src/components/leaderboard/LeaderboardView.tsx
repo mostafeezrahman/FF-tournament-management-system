@@ -8,7 +8,6 @@ import {
   Crown,
   Flame,
   MapPin,
-  Medal,
   Radio,
   Skull,
   Sparkles,
@@ -17,6 +16,7 @@ import {
   Trophy,
   Users,
 } from 'lucide-react';
+import podiumStyles from './LeaderboardView.module.css';
 import type { GameMode } from '@/lib/types';
 import {
   LEADERBOARD_MODES,
@@ -156,6 +156,92 @@ function ModeSwitcher({
   );
 }
 
+function PodiumBadge({ place }: { place: 1 | 2 | 3 }) {
+  const placeName = place === 1 ? 'Champion' : place === 2 ? 'Runner-up' : 'Second runner-up';
+
+  return (
+    <svg
+      className={podiumStyles.badge}
+      viewBox="0 0 180 174"
+      role="img"
+      aria-label={`${placeName} medal with team and laurel wreath`}
+    >
+      <g className={podiumStyles.branch}>
+        <path d="M72 157C42 144 22 119 19 88 16 57 28 31 48 14" />
+        <path d="M108 157c30-13 50-38 53-69 3-31-9-57-29-74" />
+      </g>
+      <g className={podiumStyles.leaf}>
+        <path d="M25 119q-13-3-15-17 14 0 15 17M19 91Q6 84 9 70q14 5 10 21M23 63Q13 53 20 40q13 8 3 23M36 37Q28 25 39 15q10 11-3 22" />
+        <path d="M155 119q13-3 15-17-14 0-15 17M161 91q13-7 10-21-14 5-10 21M157 63q10-10 3-23-13 8-3 23M144 37q8-12-3-22-10 11 3 22" />
+      </g>
+      <text className={podiumStyles.number} x="90" y="53">{place}</text>
+      <g className={podiumStyles.people}>
+        <circle cx="61" cy="91" r="6.5" />
+        <circle cx="80" cy="83" r="7" />
+        <circle cx="100" cy="83" r="7" />
+        <circle cx="119" cy="91" r="6.5" />
+        <path d="M50 119v-5c0-10 4-16 11-16s11 6 11 16v5z" />
+        <path d="M67 119v-13c0-11 5-17 13-17s13 6 13 17v13z" />
+        <path d="M87 119v-13c0-11 5-17 13-17s13 6 13 17v13z" />
+        <path d="M108 119v-5c0-10 4-16 11-16s11 6 11 16v5z" />
+      </g>
+    </svg>
+  );
+}
+
+function ScrollingTeamName({ name }: { name: string }) {
+  const windowRef = useRef<HTMLDivElement>(null);
+  const nameRef = useRef<HTMLSpanElement>(null);
+  const [overflowing, setOverflowing] = useState(false);
+
+  useEffect(() => {
+    const nameWindow = windowRef.current;
+    const nameElement = nameRef.current;
+    if (!nameWindow || !nameElement) return;
+
+    let active = true;
+    const measure = () => {
+      nameElement.style.paddingLeft = '0';
+      nameElement.style.width = 'max-content';
+      nameElement.style.maxWidth = 'none';
+      nameElement.style.whiteSpace = 'nowrap';
+      const overflow = nameElement.getBoundingClientRect().width - nameWindow.clientWidth;
+      nameElement.style.removeProperty('padding-left');
+      nameElement.style.removeProperty('width');
+      nameElement.style.removeProperty('max-width');
+      nameElement.style.removeProperty('white-space');
+      nameElement.style.removeProperty('--name-duration');
+      if (overflow > 0.5) {
+        nameElement.style.setProperty('--name-duration', `${Math.max(7, overflow / 24)}s`);
+      }
+      setOverflowing(overflow > 0.5);
+    };
+
+    measure();
+    void document.fonts.ready.then(() => {
+      if (active) measure();
+    });
+    const observer = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(measure);
+    observer?.observe(nameWindow);
+    window.addEventListener('resize', measure, { passive: true });
+
+    return () => {
+      active = false;
+      observer?.disconnect();
+      window.removeEventListener('resize', measure);
+    };
+  }, [name]);
+
+  return (
+    <div
+      ref={windowRef}
+      className={`${podiumStyles.nameWindow} ${overflowing ? podiumStyles.nameOverflowing : ''}`}
+    >
+      <span ref={nameRef} className={podiumStyles.teamName}>{name}</span>
+    </div>
+  );
+}
+
 function Podium({
   standings,
   tab,
@@ -186,113 +272,68 @@ function Podium({
     {
       standing: second,
       place: 2 as const,
-      order: 'order-1',
-      badge: 'bg-zinc-800/80 text-zinc-300 border-zinc-500/40',
-      shell: 'from-zinc-400/20 via-zinc-800/40 to-black/80 border-zinc-400/40 shadow-[0_4px_20px_rgba(0,0,0,0.5)]',
-      accent: 'text-zinc-200',
-      label: '2ND',
-      rankBg: 'from-zinc-300 to-zinc-500 text-black',
-      height: 'mt-3 min-h-[11rem] sm:mt-8 sm:min-h-[16rem]',
-      nameSize: 'text-sm sm:text-xl',
-      scoreSize: 'text-xl sm:text-3xl',
-      icon: Medal,
+      order: podiumStyles.second,
+      theme: podiumStyles.silver,
+      label: 'Runner-up',
     },
     {
       standing: first,
       place: 1 as const,
-      order: 'order-2',
-      badge: 'bg-amber-500/20 text-trophy-400 border-trophy-400/50 shadow-[0_0_12px_rgba(251,191,36,0.3)]',
-      shell: 'from-trophy-400/30 via-amber-950/40 to-black/90 border-trophy-400/80 shadow-[0_0_30px_rgba(251,191,36,0.25)] ring-1 ring-trophy-400/60 z-10',
-      accent: 'text-trophy-400',
-      label: '1ST',
-      rankBg: 'from-amber-300 to-trophy-400 text-black',
-      height: 'min-h-[13rem] pb-1 sm:min-h-[19rem] sm:pb-3',
-      nameSize: 'text-base sm:text-2xl',
-      scoreSize: 'text-2xl sm:text-4xl',
-      icon: Crown,
+      order: podiumStyles.first,
+      theme: podiumStyles.gold,
+      label: 'Champion',
     },
     {
       standing: third,
       place: 3 as const,
-      order: 'order-3',
-      badge: 'bg-amber-900/40 text-amber-500 border-amber-600/40',
-      shell: 'from-amber-700/20 via-zinc-900/40 to-black/80 border-amber-600/35 shadow-[0_4px_20px_rgba(0,0,0,0.5)]',
-      accent: 'text-amber-500',
-      label: '3RD',
-      rankBg: 'from-amber-600 to-orange-700 text-white',
-      height: 'mt-5 min-h-[9.5rem] sm:mt-12 sm:min-h-[14rem]',
-      nameSize: 'text-[13px] sm:text-lg',
-      scoreSize: 'text-lg sm:text-2xl',
-      icon: Medal,
+      order: podiumStyles.third,
+      theme: podiumStyles.bronze,
+      label: 'Second runner-up',
     },
   ];
 
   return (
     <>
-      <div className={`grid grid-cols-3 gap-1.5 sm:gap-3.5 items-end pt-2 ${tab !== 'standings' ? 'hidden' : ''}`}>
+      <div className={`${podiumStyles.podium} ${tab !== 'standings' ? 'hidden' : ''}`}>
         {cards.map((card) => {
-          const Icon = card.icon;
           const standing = card.standing;
           return (
-            <div
+            <button
               key={card.place}
+              type="button"
+              disabled={!standing}
+              aria-label={
+                standing
+                  ? `View ${card.label}: ${standing.entryName}, ${formatPoints(standing.totalPoints)} points`
+                  : `${card.label} standings awaiting matches`
+              }
               onClick={() => standing && setSelectedStanding(standing)}
-              className={`clip-corner relative flex flex-col justify-between border bg-gradient-to-b p-2 sm:p-4 min-w-0 flex-1 backdrop-blur-md rounded-t-lg transition-all duration-300 ${
-                standing ? 'cursor-pointer hover:scale-[1.02] hover:border-volt-400/60' : ''
-              } ${card.shell} ${card.order} ${card.height}`}
+              className={`${podiumStyles.card} ${card.theme} ${card.order}`}
             >
-              {/* Top Badge & Header */}
-              <div className="flex items-center justify-between gap-1 pb-1 sm:pb-2 border-b border-white/10">
-                <span className={`inline-flex items-center gap-0.5 rounded px-1 sm:px-1.5 py-0.5 font-mono text-[9px] sm:text-[11px] font-black uppercase tracking-wider border ${card.badge}`}>
-                  {card.label}
-                </span>
-                <div className={`p-0.5 sm:p-1 rounded-full bg-white/5 border border-white/10 shrink-0`}>
-                  <Icon className={`h-3.5 w-3.5 sm:h-4 sm:w-4 ${card.accent}`} aria-hidden="true" />
-                </div>
-              </div>
-
+              <span className={podiumStyles.rank}>
+                {String(card.place).padStart(2, '0')} · {card.label}
+              </span>
+              <PodiumBadge place={card.place} />
               {standing ? (
-                <div className="flex flex-col flex-1 justify-between">
-                  {/* Team Name Only (Normal view) */}
-                  <div className="my-2 sm:my-3 text-center sm:text-left">
-                    <p className={`font-display ${card.nameSize} font-black uppercase tracking-wide text-white truncate drop-shadow-sm`}>
-                      {standing.entryName}
-                    </p>
-                  </div>
-
-                  {/* Score Section */}
-                  <div className="mt-1 pt-1.5 sm:pt-2 border-t border-white/10 flex flex-col sm:flex-row sm:items-end justify-between gap-1">
-                    <div>
-                      <span className={`font-booyah ${card.scoreSize} leading-none tracking-tight ${card.accent} drop-shadow-[0_2px_10px_rgba(0,0,0,0.8)]`}>
-                        <CountUpPoints value={standing.totalPoints} />
-                      </span>
-                      <span className="ml-0.5 text-[9px] sm:text-[10px] font-bold uppercase tracking-wider text-zinc-500">
-                        pts
-                      </span>
-                    </div>
-
-                    {/* Kills & Booyah Stats */}
-                    <div className="flex sm:flex-col items-center sm:items-end justify-between text-[9px] sm:text-[10px] font-mono text-zinc-300 gap-1 sm:gap-0.5">
-                      <span className="inline-flex items-center gap-0.5 bg-black/40 px-1 py-0.5 rounded border border-white/5">
-                        <Skull className="h-2.5 w-2.5 text-zinc-400" aria-hidden="true" />
-                        <strong className="text-white">{standing.totalKills}</strong>
-                      </span>
-                      <span className="inline-flex items-center gap-0.5 bg-black/40 px-1 py-0.5 rounded border border-white/5">
-                        <Crown className="h-2.5 w-2.5 text-trophy-400" aria-hidden="true" />
-                        <strong className="text-trophy-400">{standing.booyahs}</strong>
-                      </span>
-                    </div>
-                  </div>
-                </div>
-              ) : (
-                <div className="py-4 sm:py-8 text-center flex flex-col items-center justify-center my-auto">
-                  <span className="text-[10px] sm:text-xs font-mono uppercase tracking-widest text-zinc-500 font-bold">
-                    Awaiting
+                <>
+                  <ScrollingTeamName name={standing.entryName} />
+                  <span className={podiumStyles.role}>
+                    {card.place === 1 ? 'Tournament champion' : 'Leaderboard contender'}
                   </span>
-                  <span className="hidden sm:block mt-1 text-[9px] text-zinc-600">Matches pending</span>
-                </div>
+                  <span className={podiumStyles.score}>
+                    <span><CountUpPoints value={standing.totalPoints} /></span>
+                    <small>POINTS</small>
+                  </span>
+                  <span className={podiumStyles.stats}>
+                    <span><Skull aria-hidden="true" /> {standing.totalKills} KILLS</span>
+                    <span><Crown aria-hidden="true" /> {standing.booyahs} BOOYAHS</span>
+                  </span>
+                </>
+              ) : (
+                <span className={podiumStyles.awaiting}>Awaiting results</span>
               )}
-            </div>
+              <span className={podiumStyles.base} aria-hidden="true" />
+            </button>
           );
         })}
       </div>
