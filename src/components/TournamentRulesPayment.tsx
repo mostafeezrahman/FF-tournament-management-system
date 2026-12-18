@@ -100,7 +100,7 @@ export function getSupportLinks(value: string): SupportLink[] {
         kind === 'whatsapp'
           ? 'WhatsApp'
           : kind === 'facebook'
-            ? 'Facebook group'
+            ? 'Facebook Page'
             : labelContext || host,
       href,
       subline:
