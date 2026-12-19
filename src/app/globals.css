@@ -233,6 +233,12 @@ dialog::backdrop {
   }
 }
 
+@keyframes nav-progress {
+  0% { transform: translateX(-100%) scaleX(.35); }
+  55% { transform: translateX(55%) scaleX(.75); }
+  100% { transform: translateX(185%) scaleX(.35); }
+}
+
 @keyframes ui-content-reveal {
   from {
     opacity: 0;

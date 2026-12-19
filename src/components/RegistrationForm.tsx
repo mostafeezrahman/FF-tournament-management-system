@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { CheckCircle2, Copy, FileDown, AlertTriangle, ArrowRight, ArrowLeft, Users, WalletCards, Clock3, CircleAlert } from 'lucide-react';
 import { GameMode, PaymentMethod, PlayerEntry, PublicTournamentConfig } from '@/lib/types';
@@ -138,7 +138,10 @@ function InlineFieldError({ id, message }: { id: string; message?: string }) {
 export function RegistrationForm({ config }: { config: PublicTournamentConfig }) {
   const { locale } = usePublicLocale();
   const router = useRouter();
-  const t = (text: string, values?: Record<string, string | number>) => translate(locale, text, values);
+  const t = useCallback(
+    (text: string, values?: Record<string, string | number>) => translate(locale, text, values),
+    [locale]
+  );
   const defaultMode =
     config.enabledModes.find(
       (candidate) => config.maxSlots[candidate] > config.registeredCounts[candidate]
@@ -177,10 +180,21 @@ export function RegistrationForm({ config }: { config: PublicTournamentConfig })
   const availabilityTimersRef = useRef<Record<string, number>>({});
   const availabilityRequestRef = useRef<Record<string, number>>({});
   const availabilityResolversRef = useRef<Record<string, (result: AvailabilityCheckResult) => void>>({});
+  const uidVerificationSequencesRef = useRef<Record<string, number>>({});
+  const uidVerificationAbortRef = useRef<Record<string, AbortController>>({});
+  const uidVerificationTimersRef = useRef<Record<string, number>>({});
+  const uidVerificationStatusRef = useRef<Record<string, { uid: string; state: 'idle' | 'checking' | 'verified' | 'error'; message: string }>>({});
+  const [uidVerificationStatus, setUidVerificationStatus] = useState<Record<string, { uid: string; state: 'idle' | 'checking' | 'verified' | 'error'; message: string }>>({});
 
   const requiredCount = playerCountForMode(mode);
-  const activePlayers = players.slice(0, requiredCount);
+  const activePlayers = useMemo(() => players.slice(0, requiredCount), [players, requiredCount]);
   const expectedFee = config.fees[mode] || 0;
+  const activeDailyRegistration = config.dailyRegistrations?.[mode];
+  const backendDailyLimitReached = activeDailyRegistration?.reached ?? false;
+  const [dailyLimitOverride, setDailyLimitOverride] = useState<boolean | null>(null);
+  const [dailyCountdownSeconds, setDailyCountdownSeconds] = useState(0);
+  const [dailyCountdownChecking, setDailyCountdownChecking] = useState(false);
+  const dailyLimitReached = dailyLimitOverride ?? backendDailyLimitReached;
   const displayError =
     error && isRegistrationIssueCode(error) ? getRegistrationIssueMessage(error, locale) : error;
   const displayTeam =
@@ -193,6 +207,123 @@ export function RegistrationForm({ config }: { config: PublicTournamentConfig })
     { number: 2 as const, label: t('Review Team Details') },
     { number: 3 as const, label: t('Payment') },
   ];
+
+  useEffect(() => {
+    const fields: Array<{ field: string; uid: string }> = activePlayers.map((player, index) => ({
+      field: `players.${index}.uid`,
+      uid: player.uid,
+    }));
+    if (subUid) fields.push({ field: 'subUid', uid: subUid });
+
+    fields.forEach(({ field, uid }) => {
+      window.clearTimeout(uidVerificationTimersRef.current[field]);
+      const current = uidVerificationStatusRef.current[field];
+      if (
+        !/^\d{8,12}$/.test(uid) ||
+        (current?.uid === uid && (current.state === 'checking' || current.state === 'verified'))
+      ) return;
+
+      uidVerificationTimersRef.current[field] = window.setTimeout(() => {
+        void (async () => {
+          uidVerificationAbortRef.current[field]?.abort();
+          const controller = new AbortController();
+          uidVerificationAbortRef.current[field] = controller;
+          const sequence = (uidVerificationSequencesRef.current[field] || 0) + 1;
+          uidVerificationSequencesRef.current[field] = sequence;
+          const checkingStatus = { uid, state: 'checking' as const, message: t('Checking UID...') };
+          uidVerificationStatusRef.current[field] = checkingStatus;
+          setUidVerificationStatus((previous) => ({ ...previous, [field]: checkingStatus }));
+          try {
+            const response = await fetch('/api/public/verify-uid', {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({ uid }),
+              signal: controller.signal,
+            });
+            const json = await response.json();
+            if (sequence !== uidVerificationSequencesRef.current[field]) return;
+            if (json.ok && json.data?.ign && String(json.data.uid) === uid) {
+              if (/^players\.\d+\.(?:uid)$/.test(field)) {
+                const index = Number(field.match(/^players\.(\d+)/)?.[1]);
+                setPlayers((previous) => previous.map((player, playerIndex) =>
+                  playerIndex === index ? { ...player, name: String(json.data.ign), uid } : player
+                ));
+              } else if (field === 'subUid') {
+                setSubName(String(json.data.ign));
+              }
+              const verifiedStatus = { uid, state: 'verified' as const, message: t('Verified successfully') };
+              uidVerificationStatusRef.current[field] = verifiedStatus;
+              setUidVerificationStatus((previous) => ({ ...previous, [field]: verifiedStatus }));
+            } else {
+              const errorStatus = { uid, state: 'error' as const, message: String(json.error || t('Verification unavailable')) };
+              uidVerificationStatusRef.current[field] = errorStatus;
+              setUidVerificationStatus((previous) => ({ ...previous, [field]: errorStatus }));
+            }
+          } catch (error) {
+            if ((error as Error).name !== 'AbortError' && sequence === uidVerificationSequencesRef.current[field]) {
+              const errorStatus = { uid, state: 'error' as const, message: t('Verification unavailable') };
+              uidVerificationStatusRef.current[field] = errorStatus;
+              setUidVerificationStatus((previous) => ({ ...previous, [field]: errorStatus }));
+            }
+          }
+        })();
+      }, 900);
+    });
+
+  }, [activePlayers, subUid, t]);
+
+  useEffect(() => {
+    // Reset the one-time backend confirmation when the server-provided limit state changes.
+    // eslint-disable-next-line react-hooks/set-state-in-effect
+    setDailyLimitOverride(null);
+  }, [backendDailyLimitReached, mode]);
+
+  useEffect(() => {
+    if (!dailyLimitReached || !config.dailyRegistrationReopenAt) {
+      // eslint-disable-next-line react-hooks/set-state-in-effect
+      setDailyCountdownSeconds(0);
+      return;
+    }
+
+    let completedCheck = false;
+    const serverTimeMs = Date.parse(config.serverTime);
+    const serverOffset = Number.isFinite(serverTimeMs) ? serverTimeMs - Date.now() : 0;
+    const reopenTimeMs = Date.parse(config.dailyRegistrationReopenAt);
+
+    const checkBackendAfterReset = async () => {
+      setDailyCountdownChecking(true);
+      try {
+        const response = await fetch('/api/public/config', { cache: 'no-store' });
+        const latest = await response.json();
+        const latestData = latest?.data as PublicTournamentConfig | undefined;
+        if (latestData) {
+          const latestReached = latestData.dailyRegistrations?.[mode]?.reached ?? false;
+          setDailyLimitOverride(latestReached);
+          if (!latestReached) router.refresh();
+        }
+      } finally {
+        setDailyCountdownChecking(false);
+      }
+    };
+
+    const updateCountdown = () => {
+      if (!Number.isFinite(reopenTimeMs)) {
+        setDailyCountdownSeconds(0);
+        return;
+      }
+      const authoritativeNow = Date.now() + serverOffset;
+      const remaining = Math.max(0, Math.ceil((reopenTimeMs - authoritativeNow) / 1000));
+      setDailyCountdownSeconds(remaining);
+      if (remaining === 0 && !completedCheck) {
+        completedCheck = true;
+        void checkBackendAfterReset();
+      }
+    };
+
+    updateCountdown();
+    const timer = window.setInterval(updateCountdown, 1000);
+    return () => window.clearInterval(timer);
+  }, [activeDailyRegistration?.limit, activeDailyRegistration?.count, config.dailyRegistrationReopenAt, config.serverTime, dailyLimitReached, mode, router]);
 
   const stepHasErrors = (number: 1 | 2 | 3) =>
     Object.keys(fieldErrors).some((field) => {
@@ -592,9 +723,20 @@ export function RegistrationForm({ config }: { config: PublicTournamentConfig })
   const updatePlayer = (index: number, field: 'name' | 'uid', val: string) => {
     const value = field === 'uid' ? val.replace(/\D/g, '').slice(0, 12) : val;
     const next = [...players];
-    next[index] = { ...next[index], [field]: value };
+    next[index] = field === 'uid'
+      ? { name: '', uid: value }
+      : { ...next[index], [field]: value };
     setPlayers(next);
     const fieldKey = `players.${index}.${field}`;
+    if (field === 'uid') {
+      uidVerificationAbortRef.current[fieldKey]?.abort();
+      uidVerificationSequencesRef.current[fieldKey] = (uidVerificationSequencesRef.current[fieldKey] || 0) + 1;
+      uidVerificationStatusRef.current[fieldKey] = { uid: value, state: 'idle', message: '' };
+      setUidVerificationStatus((previous) => ({
+        ...previous,
+        [fieldKey]: { uid: value, state: 'idle', message: '' },
+      }));
+    }
     cancelAvailabilityCheck(fieldKey);
     const relatedPlayerFieldTouched =
       field === 'name'
@@ -827,7 +969,20 @@ export function RegistrationForm({ config }: { config: PublicTournamentConfig })
       ref={panelRef}
       className={isPaymentStep ? 'w-full' : 'bg-arena-900 border border-red-500/25 rounded-lg p-5 sm:p-8 space-y-6'}
     >
+      {dailyLimitReached && (
+        <div role="status" aria-live="polite" className="rounded border border-amber-500/50 bg-amber-950/40 px-4 py-3 text-center">
+          <p className="font-display text-lg font-bold uppercase text-amber-200">Daily Registration Limit Reached</p>
+          <p className="mt-1 text-sm text-slate-300">Registration will reopen in:</p>
+          <p className="mt-1 font-mono text-xl font-bold text-white">
+            {String(Math.floor(dailyCountdownSeconds / 3600)).padStart(2, '0')} Hours :{' '}
+            {String(Math.floor((dailyCountdownSeconds % 3600) / 60)).padStart(2, '0')} Minutes :{' '}
+            {String(dailyCountdownSeconds % 60).padStart(2, '0')} Seconds
+          </p>
+          {dailyCountdownChecking && <p className="mt-1 text-xs text-slate-400">Checking the server for the next registration period...</p>}
+        </div>
+      )}
       {step !== 4 && (
+        <>
         <nav aria-label={t('Registration steps')} className="mb-5">
           <ol className="flex items-start">
             {registrationSteps.map(({ number, label }) => {
@@ -887,7 +1042,6 @@ export function RegistrationForm({ config }: { config: PublicTournamentConfig })
             })}
           </ol>
         </nav>
-      )}
       {step < 3 && (
         <>
           <div className="flex items-center justify-between border-b border-zinc-800 pb-4">
@@ -920,6 +1074,8 @@ export function RegistrationForm({ config }: { config: PublicTournamentConfig })
           )}
         </>
       )}
+        </>
+      )}
 
       {step === 1 && (
         <div className="space-y-5">
@@ -927,55 +1083,88 @@ export function RegistrationForm({ config }: { config: PublicTournamentConfig })
             <label className="block text-xs font-bold uppercase tracking-wider text-slate-300 mb-2">
               1. {t('Choose Enabled Mode')}
             </label>
-            <div
-              id="mode-selection"
-              role="group"
-              tabIndex={-1}
-              aria-describedby={visibleError('mode') ? 'mode-error' : undefined}
-              className="grid grid-cols-3 gap-2.5"
-            >
-              {(['SOLO', 'DUO', 'SQUAD'] as GameMode[]).map((m) => {
-                const enabled = config.enabledModes.includes(m);
-                const left = Math.max(0, (config.maxSlots[m] || 0) - (config.registeredCounts[m] || 0));
-                const full = left === 0;
-                return (
-                  <button
-                    key={m}
-                    id={mode === m ? 'mode' : undefined}
-                    type="button"
-                    disabled={!enabled || full}
-                    aria-pressed={mode === m}
-                    onClick={() => {
-                      const nextData = { ...formData, mode: m };
-                      Object.keys(availabilityRequestRef.current).forEach(cancelAvailabilityCheck);
-                      setMode(m);
-                      markTouched('mode');
-                      setFieldIssue('mode');
-                      refreshTouchedTeamErrors(nextData, 'mode');
-                    }}
-                    className={`p-3 rounded border text-left transition-colors ${
-                      mode === m && visibleError('mode')
-                        ? 'bg-rose-500/10 border-rose-500 text-white'
-                        : mode === m
-                        ? 'bg-volt-500/15 border-volt-400 text-white'
-                        : 'bg-arena-950 border-slate-800 text-slate-400 hover:border-slate-600'
-                    } disabled:opacity-40 disabled:cursor-not-allowed`}
-                  >
-                    <div className="font-display text-lg font-bold">{m}</div>
-                    <div className="text-xs text-trophy-400 font-semibold">{config.fees[m]} BDT</div>
-                    <div className="text-[11px] text-slate-400 mt-0.5">
-                      {!enabled ? t('Disabled') : full ? t('Full') : t('{left} slots left', { left })}
-                    </div>
-                  </button>
-                );
-              })}
+            <div className="flex flex-col gap-3 md:flex-row md:items-stretch">
+              <div className="min-w-0 flex-1">
+                <div
+                  id="mode-selection"
+                  role="group"
+                  tabIndex={-1}
+                  aria-describedby={visibleError('mode') ? 'mode-error' : undefined}
+                  className="grid grid-cols-3 gap-2.5"
+                >
+                  {(['SOLO', 'DUO', 'SQUAD'] as GameMode[]).map((m) => {
+                    const enabled = config.enabledModes.includes(m);
+                    const left = Math.max(0, (config.maxSlots[m] || 0) - (config.registeredCounts[m] || 0));
+                    const full = left === 0;
+                    return (
+                      <button
+                        key={m}
+                        id={mode === m ? 'mode' : undefined}
+                        type="button"
+                        disabled={!enabled || full}
+                        aria-pressed={mode === m}
+                        onClick={() => {
+                          const nextData = { ...formData, mode: m };
+                          Object.keys(availabilityRequestRef.current).forEach(cancelAvailabilityCheck);
+                          setMode(m);
+                          markTouched('mode');
+                          setFieldIssue('mode');
+                          refreshTouchedTeamErrors(nextData, 'mode');
+                        }}
+                        className={`p-3 rounded border text-left transition-colors ${
+                          mode === m && visibleError('mode')
+                            ? 'bg-rose-500/10 border-rose-500 text-white'
+                            : mode === m
+                            ? 'bg-volt-500/15 border-volt-400 text-white'
+                            : 'bg-arena-950 border-slate-800 text-slate-400 hover:border-slate-600'
+                        } disabled:opacity-40 disabled:cursor-not-allowed`}
+                      >
+                        <div className="font-display text-lg font-bold">{m}</div>
+                        <div className="text-xs text-trophy-400 font-semibold">{config.fees[m]} BDT</div>
+                        <div className="text-[11px] text-slate-400 mt-0.5">
+                          {!enabled ? t('Disabled') : full ? t('Full') : t('{left} slots left', { left })}
+                        </div>
+                      </button>
+                    );
+                  })}
+                </div>
+                <InlineFieldError id="mode" message={visibleError('mode')} />
+                {checkingFields.has('mode') && (
+                  <p role="status" className="mt-1 text-[13px] text-slate-300">{t('Checking...')}</p>
+                )}
+              </div>
+
+              {config.dailyRegistrations && (
+                <aside
+                  aria-label="Daily registration limits"
+                  className="shrink-0 rounded border border-slate-800 bg-arena-950 px-3 py-2 md:w-[178px]"
+                >
+                  <p className="mb-1.5 text-[10px] font-bold uppercase tracking-widest text-volt-400">
+                    {mode} Daily Limit
+                  </p>
+                  {(() => {
+                    const daily = config.dailyRegistrations?.[mode];
+                    if (!daily) return null;
+                    const remaining = Math.max(0, daily.limit - daily.count);
+                    return (
+                      <div className="space-y-1 text-[11px] text-slate-300">
+                        <div className="flex items-center justify-between gap-2">
+                          <span>Used</span>
+                          <span className="font-bold text-white">{daily.count}/{daily.limit}</span>
+                        </div>
+                        <div className="flex items-center justify-between gap-2">
+                          <span>Remaining</span>
+                          <span className="font-bold text-white">{remaining}</span>
+                        </div>
+                      </div>
+                    );
+                  })()}
+                </aside>
+              )}
             </div>
-            <InlineFieldError id="mode" message={visibleError('mode')} />
-            {checkingFields.has('mode') && (
-              <p role="status" className="mt-1 text-[13px] text-slate-300">{t('Checking...')}</p>
-            )}
           </div>
 
+          <fieldset disabled={dailyLimitReached} className="contents">
           {mode !== 'SOLO' && (
             <div>
               <label htmlFor="teamName" className="block text-xs font-bold uppercase tracking-wider text-slate-300 mb-1.5">
@@ -1073,8 +1262,8 @@ export function RegistrationForm({ config }: { config: PublicTournamentConfig })
                     type="text"
                     maxLength={40}
                     value={p.name}
-                    onChange={(e) => updatePlayer(idx, 'name', e.target.value)}
-                    onBlur={() => handleTeamFieldBlur(`players.${idx}.name`, p.name)}
+                    readOnly
+                    onChange={undefined}
                     placeholder={t('Player {index} In-Game Name (IGN)', { index: idx + 1 })}
                     aria-label={t('Player {index} In-Game Name', { index: idx + 1 })}
                     aria-invalid={Boolean(visibleError(`players.${idx}.name`))}
@@ -1087,6 +1276,11 @@ export function RegistrationForm({ config }: { config: PublicTournamentConfig })
                     {t('Copy the exact in-game name, including symbols, spaces and capital letters.')}
                   </p>
                   <InlineFieldError id={`player-${idx}-name`} message={visibleError(`players.${idx}.name`)} />
+                  {uidVerificationStatus[`players.${idx}.uid`] && uidVerificationStatus[`players.${idx}.uid`].uid === p.uid && uidVerificationStatus[`players.${idx}.uid`].message && (
+                    <p role="status" className={`mt-1 text-[13px] ${uidVerificationStatus[`players.${idx}.uid`].state === 'verified' ? 'text-emerald-300' : uidVerificationStatus[`players.${idx}.uid`].state === 'error' ? 'text-rose-300' : 'text-slate-300'}`}>
+                      {uidVerificationStatus[`players.${idx}.uid`].message}
+                    </p>
+                  )}
                   {checkingFields.has(`players.${idx}.name`) && (
                     <p role="status" className="mt-1 text-[13px] text-slate-300">{t('Checking...')}</p>
                   )}
@@ -1131,8 +1325,7 @@ export function RegistrationForm({ config }: { config: PublicTournamentConfig })
                   type="text"
                   maxLength={40}
                   value={subName}
-                  onChange={(e) => handleTeamFieldChange('subName', e.target.value, (value) => setSubName(value))}
-                  onBlur={() => handleTeamFieldBlur('subName', subName)}
+                  readOnly
                   aria-invalid={Boolean(visibleError('subName'))}
                   aria-describedby={`subName-help${visibleError('subName') ? ' subName-error' : ''}`}
                   placeholder={t('Substitute in-game name')}
@@ -1144,6 +1337,11 @@ export function RegistrationForm({ config }: { config: PublicTournamentConfig })
                   {t('Copy the exact in-game name, including symbols, spaces and capital letters.')}
                 </p>
                 <InlineFieldError id="subName" message={visibleError('subName')} />
+                {uidVerificationStatus.subUid && uidVerificationStatus.subUid.uid === subUid && uidVerificationStatus.subUid.message && (
+                  <p role="status" className={`mt-1 text-[13px] ${uidVerificationStatus.subUid.state === 'verified' ? 'text-emerald-300' : uidVerificationStatus.subUid.state === 'error' ? 'text-rose-300' : 'text-slate-300'}`}>
+                    {uidVerificationStatus.subUid.message}
+                  </p>
+                )}
                 {checkingFields.has('subName') && (
                   <p role="status" className="mt-1 text-[13px] text-slate-300">{t('Checking...')}</p>
                 )}
@@ -1162,7 +1360,17 @@ export function RegistrationForm({ config }: { config: PublicTournamentConfig })
                     handleTeamFieldChange(
                       'subUid',
                       e.target.value.replace(/\D/g, '').slice(0, 12),
-                      (value) => setSubUid(value)
+                      (value) => {
+                        uidVerificationAbortRef.current.subUid?.abort();
+                        uidVerificationSequencesRef.current.subUid = (uidVerificationSequencesRef.current.subUid || 0) + 1;
+                        setSubName('');
+                        setSubUid(value);
+                        uidVerificationStatusRef.current.subUid = { uid: value, state: 'idle', message: '' };
+                        setUidVerificationStatus((previous) => ({
+                          ...previous,
+                          subUid: { uid: value, state: 'idle', message: '' },
+                        }));
+                      }
                     )
                   }
                   onBlur={() => handleTeamFieldBlur('subUid', subUid)}
@@ -1192,10 +1400,12 @@ export function RegistrationForm({ config }: { config: PublicTournamentConfig })
               <ArrowRight className="w-4 h-4" />
             </button>
           </div>
+          </fieldset>
         </div>
       )}
 
       {step === 2 && (
+        <fieldset disabled={dailyLimitReached} className="contents">
         <div className="space-y-5">
           <div className="space-y-3 rounded border border-zinc-800 bg-arena-950 p-4 text-sm">
             <div className="flex min-w-0 items-start justify-between gap-3">
@@ -1252,9 +1462,11 @@ export function RegistrationForm({ config }: { config: PublicTournamentConfig })
             </button>
           </div>
         </div>
+        </fieldset>
       )}
 
       {step === 3 && (
+        <fieldset disabled={dailyLimitReached} className="contents">
         <PaymentStep
           config={config}
           mode={mode}
@@ -1313,6 +1525,7 @@ export function RegistrationForm({ config }: { config: PublicTournamentConfig })
           onBack={() => setStep(2)}
           onSubmit={handleSubmit}
         />
+        </fieldset>
       )}
 
       {step === 4 && receipt && (

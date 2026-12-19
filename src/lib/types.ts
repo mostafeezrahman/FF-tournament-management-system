@@ -68,6 +68,13 @@ export interface PublicTournamentConfig {
   fees: Record<GameMode, number>;
   maxSlots: Record<GameMode, number>;
   registeredCounts: Record<GameMode, number>;
+  dailyRegistrations?: Partial<Record<GameMode, {
+    limit: number;
+    count: number;
+    reached: boolean;
+  }>>;
+  dailyRegistrationReopenAt: string;
+  serverTime: string;
   prizePool: string;
   bkashNumber: string;
   nagadNumber: string;

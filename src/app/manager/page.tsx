@@ -1,6 +1,6 @@
 'use client';
 
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import Image from 'next/image';
 import dynamic from 'next/dynamic';
@@ -59,6 +59,7 @@ interface OverviewPayload {
   config: Record<string, string>;
   room: { roomId: string; password: string; releaseTime: string };
   slotCounts: Record<string, number>;
+  dailyRegistrationCounts?: Record<string, number>;
   teams: TeamRecord[];
   logs: { logId: string; manager: string; action: string; target: string; details: string; timestamp: string }[];
 }
@@ -122,9 +123,13 @@ export default function ManagerDashboardPage() {
   const [cfgForm, setCfgForm] = useState<Record<string, string>>({});
   const [roomForm, setRoomForm] = useState({ roomId: '', password: '', releaseTime: '' });
   const [saving, setSaving] = useState(false);
+  const overviewRequestInFlight = useRef(false);
+  const configFormDirty = useRef(false);
 
-  const loadOverview = useCallback(async () => {
-    setLoading(true);
+  const loadOverview = useCallback(async (quiet = false) => {
+    if (overviewRequestInFlight.current) return;
+    overviewRequestInFlight.current = true;
+    if (!quiet) setLoading(true);
     try {
       const res = await fetch('/api/manager/overview', { cache: 'no-store' });
       if (res.status === 401) {
@@ -147,29 +152,46 @@ export default function ManagerDashboardPage() {
               : null,
           })),
         });
-        setCfgForm({
-          ...(json.data.config || {}),
-          tournament_name: normalizeTournamentName(json.data.config?.tournament_name),
-          tournament_start_iso: toDhakaDateTimeInput(json.data.config?.tournament_start_iso),
-          tournament_end_iso: toDhakaDateTimeInput(json.data.config?.tournament_end_iso),
-          bkash_number: normalizeWalletNumber(json.data.config?.bkash_number),
-          nagad_number: normalizeWalletNumber(json.data.config?.nagad_number),
-        });
-        setRoomForm({
-          roomId: json.data.room?.roomId || '',
-          password: json.data.room?.password || '',
-          releaseTime: json.data.room?.releaseTime || '',
-        });
+        if (quiet) {
+          if (!configFormDirty.current) {
+            setCfgForm({
+              ...(json.data.config || {}),
+              tournament_name: normalizeTournamentName(json.data.config?.tournament_name),
+              tournament_start_iso: toDhakaDateTimeInput(json.data.config?.tournament_start_iso),
+              tournament_end_iso: toDhakaDateTimeInput(json.data.config?.tournament_end_iso),
+              bkash_number: normalizeWalletNumber(json.data.config?.bkash_number),
+              nagad_number: normalizeWalletNumber(json.data.config?.nagad_number),
+            });
+          }
+        } else {
+          setCfgForm({
+            ...(json.data.config || {}),
+            tournament_name: normalizeTournamentName(json.data.config?.tournament_name),
+            tournament_start_iso: toDhakaDateTimeInput(json.data.config?.tournament_start_iso),
+            tournament_end_iso: toDhakaDateTimeInput(json.data.config?.tournament_end_iso),
+            bkash_number: normalizeWalletNumber(json.data.config?.bkash_number),
+            nagad_number: normalizeWalletNumber(json.data.config?.nagad_number),
+          });
+          setRoomForm({
+            roomId: json.data.room?.roomId || '',
+            password: json.data.room?.password || '',
+            releaseTime: json.data.room?.releaseTime || '',
+          });
+        }
       }
     } finally {
-      setLoading(false);
+      overviewRequestInFlight.current = false;
+      if (!quiet) setLoading(false);
     }
   }, [router]);
 
   useEffect(() => {
-    // The dashboard must fetch its external overview once when the route mounts.
     // eslint-disable-next-line react-hooks/set-state-in-effect
     loadOverview();
+    const refreshTimer = window.setInterval(() => {
+      void loadOverview(true);
+    }, 8000);
+    return () => window.clearInterval(refreshTimer);
   }, [loadOverview]);
 
   const handleLogout = async () => {
@@ -232,7 +254,10 @@ export default function ManagerDashboardPage() {
       });
       const json = await res.json();
       setBannerMsg(json.ok ? 'Tournament configuration saved to Google Sheet.' : `Error: ${json.error}`);
-      if (json.ok) await loadOverview();
+      if (json.ok) {
+        configFormDirty.current = false;
+        await loadOverview();
+      }
     } finally {
       setSaving(false);
     }
@@ -309,7 +334,7 @@ export default function ManagerDashboardPage() {
             <span className="hidden text-xs text-slate-400 lg:inline">{data.manager.email}</span>
             <button
               type="button"
-              onClick={loadOverview}
+              onClick={() => void loadOverview()}
               aria-label="Refresh dashboard data"
               title="Refresh from Google Sheet"
               className="inline-flex h-10 w-10 items-center justify-center rounded-xl border border-white/10 bg-white/[0.04] text-slate-300 transition hover:border-volt-400/60 hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-volt-400"
@@ -693,7 +718,7 @@ export default function ManagerDashboardPage() {
           <TimelineManager
             rawEvents={data.config.timeline_events || '[]'}
             selectedStartId={data.config.tournament_start_event_id || ''}
-            onSaved={loadOverview}
+            onSaved={() => void loadOverview()}
           />
         )}
 
@@ -768,22 +793,41 @@ export default function ManagerDashboardPage() {
                 { key: 'max_slots_solo', label: 'Max Solo Slots' },
                 { key: 'max_slots_duo', label: 'Max Duo Slots' },
                 { key: 'max_slots_squad', label: 'Max Squad Slots' },
+                { key: 'daily_registration_limit_solo', label: 'Daily Solo Registration Limit' },
+                { key: 'daily_registration_limit_duo', label: 'Daily Duo Registration Limit' },
+                { key: 'daily_registration_limit_squad', label: 'Daily Squad Registration Limit' },
                 { key: 'bkash_number', label: 'Official bKash Number' },
                 { key: 'nagad_number', label: 'Official Nagad Number' },
               ].map((field) => (
                 <div key={field.key}>
                   <label className="block text-xs font-bold uppercase text-slate-300 mb-1">{field.label}</label>
                   <input
-                    type={field.key === 'tournament_start_iso' || field.key === 'tournament_end_iso' ? 'datetime-local' : 'text'}
-                    step={field.key === 'tournament_start_iso' || field.key === 'tournament_end_iso' ? 60 : undefined}
+                    type={field.key.startsWith('daily_registration_limit_') ? 'number' : field.key === 'tournament_start_iso' || field.key === 'tournament_end_iso' ? 'datetime-local' : 'text'}
+                    min={field.key.startsWith('daily_registration_limit_') ? 1 : undefined}
+                    step={field.key.startsWith('daily_registration_limit_') ? 1 : field.key === 'tournament_start_iso' || field.key === 'tournament_end_iso' ? 60 : undefined}
                     value={cfgForm[field.key] || ''}
-                    onChange={(e) => setCfgForm({ ...cfgForm, [field.key]: e.target.value })}
+                    onChange={(e) => {
+                      configFormDirty.current = true;
+                      setCfgForm({ ...cfgForm, [field.key]: e.target.value });
+                    }}
                     className="w-full bg-arena-950 border border-slate-700 rounded px-3 py-2 text-sm text-white"
                   />
                 </div>
               ))}
             </div>
-
+            <div className="grid gap-2 text-xs text-slate-400 sm:grid-cols-3">
+              {(['SOLO', 'DUO', 'SQUAD'] as const).map((mode) => {
+                const key = `daily_registration_limit_${mode.toLowerCase()}`;
+                const count = data?.dailyRegistrationCounts?.[mode] ?? 0;
+                const limit = Number(data?.config[key] || 0);
+                return (
+                  <p key={mode}>
+                    {mode}: <span className="font-bold text-white">{count}/{limit}</span>
+                    {' '}successful today | Remaining <span className="font-bold text-white">{Math.max(0, limit - count)}</span>
+                  </p>
+                );
+              })}
+            </div>
             <div className="space-y-4">
               {[
                 { key: 'announcement', label: 'Live Announcement Banner', rows: 2 },
@@ -799,7 +843,10 @@ export default function ManagerDashboardPage() {
                   <textarea
                     rows={area.rows}
                     value={cfgForm[area.key] || ''}
-                    onChange={(e) => setCfgForm({ ...cfgForm, [area.key]: e.target.value })}
+                    onChange={(e) => {
+                      configFormDirty.current = true;
+                      setCfgForm({ ...cfgForm, [area.key]: e.target.value });
+                    }}
                     className="w-full bg-arena-950 border border-slate-700 rounded px-3 py-2 text-sm text-white"
                   />
                 </div>

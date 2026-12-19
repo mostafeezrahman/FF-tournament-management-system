@@ -18,6 +18,13 @@ export const FALLBACK_PUBLIC_CONFIG: PublicTournamentConfig = {
   fees: { SOLO: 100, DUO: 200, SQUAD: 400 },
   maxSlots: { SOLO: 48, DUO: 24, SQUAD: 12 },
   registeredCounts: { SOLO: 0, DUO: 0, SQUAD: 0 },
+  dailyRegistrations: {
+    SOLO: { limit: 24, count: 0, reached: false },
+    DUO: { limit: 24, count: 0, reached: false },
+    SQUAD: { limit: 24, count: 0, reached: false },
+  },
+  dailyRegistrationReopenAt: '',
+  serverTime: '',
   prizePool: '10,000 BDT',
   bkashNumber: '',
   nagadNumber: '',

@@ -21,6 +21,8 @@ const SHEET_NAMES = {
   ACCOUNT_SESSIONS: 'ACCOUNT_SESSIONS',
   ACCOUNT_HISTORY: 'ACCOUNT_HISTORY',
   ACCOUNT_RESETS: 'ACCOUNT_RESETS',
+  UID_CACHE: 'UID_VERIFY_CACHE',
+  UID_USAGE: 'UID_API_USAGE',
 };
 
 const ACCOUNT_HEADERS = {
@@ -61,6 +63,8 @@ const LEADERBOARD_DEFAULT_TIEBREAKERS = ['KILLS', 'BOOYAH'];
 
 const HEADERS = {
   [SHEET_NAMES.CONFIG]: ['key', 'value', 'updated_time', 'updated_by'],
+  [SHEET_NAMES.UID_CACHE]: ['uid', 'ign', 'verified_at', 'expires_at'],
+  [SHEET_NAMES.UID_USAGE]: ['day', 'used', 'successful', 'failed', 'cache_hits', 'blocked'],
   [SHEET_NAMES.REGISTRATIONS]: [
     'registration_id',
     'team_code_hash',
@@ -196,6 +200,9 @@ function setupTournamentSheets() {
       ['max_slots_solo', '48', now, 'SYSTEM_INIT'],
       ['max_slots_duo', '24', now, 'SYSTEM_INIT'],
       ['max_slots_squad', '12', now, 'SYSTEM_INIT'],
+      ['daily_registration_limit_solo', '24', now, 'SYSTEM_INIT'],
+      ['daily_registration_limit_duo', '24', now, 'SYSTEM_INIT'],
+      ['daily_registration_limit_squad', '24', now, 'SYSTEM_INIT'],
       ['prize_pool', '10,000 BDT', now, 'SYSTEM_INIT'],
       ['bkash_number', '', now, 'SYSTEM_INIT'],
       ['nagad_number', '', now, 'SYSTEM_INIT'],
@@ -489,6 +496,11 @@ function doPost(e) {
         return jsonResponse_(handlePublicCheckRegistration_(payload, clientIp));
       case 'public.checkRegistrationAvailability':
         return jsonResponse_(handlePublicCheckRegistrationAvailability_(payload, clientIp));
+      case 'public.verifyUid':
+        return jsonResponse_(handlePublicVerifyUid_(payload, clientIp));
+      case 'public.storeUidVerification':
+        uidCacheWrite_(String(payload.uid || '').trim(), String(payload.ign || '').trim());
+        return jsonResponse_({ ok: true });
       case 'public.register':
         return jsonResponse_(handlePublicRegister_(payload, clientIp, body.sessionToken));
       case 'public.lookupStatus':
@@ -1490,6 +1502,18 @@ function handleAccountResetPassword_(payload, clientIp) {
 function handlePublicGetConfig_() {
   const cfg = getConfigMap_();
   const counts = getSlotCounts_();
+  const dailyRegistrations = {};
+  ['SOLO', 'DUO', 'SQUAD'].forEach(function(mode) {
+    const key = 'daily_registration_limit_' + mode.toLowerCase();
+    const limit = positiveWholeNumber_(cfg[key]);
+    const count = getDailyRegistrationCount_(mode);
+    dailyRegistrations[mode] = {
+      limit: limit,
+      count: count,
+      reached: limit > 0 && count >= limit,
+    };
+  });
+  const dailyRegistrationReopenAt = nextDhakaMidnightIso_();
   const registrationStatus = String(cfg.registration_status || 'OPEN').trim().toUpperCase();
   const safeRegistrationStatus = ['OPEN', 'CLOSED', 'SETUP'].includes(registrationStatus)
     ? registrationStatus
@@ -1520,6 +1544,9 @@ function handlePublicGetConfig_() {
         SQUAD: Number(cfg.max_slots_squad || 0),
       },
       registeredCounts: counts,
+      dailyRegistrations: dailyRegistrations,
+      dailyRegistrationReopenAt: dailyRegistrationReopenAt,
+      serverTime: new Date().toISOString(),
       prizePool: cfg.prize_pool || '',
       bkashNumber: cfg.bkash_number || '',
       nagadNumber: cfg.nagad_number || '',
@@ -1579,6 +1606,185 @@ function hasActiveRegistration_(rows, mode, leaderPhone) {
     }
   }
   return false;
+}
+
+function uidApiDay_() {
+  return Utilities.formatDate(new Date(), 'UTC', 'yyyy-MM-dd');
+}
+
+function uidUsageRow_(sheet, day) {
+  const rows = sheet.getDataRange().getValues();
+  for (let i = 1; i < rows.length; i++) {
+    if (String(rows[i][0] || '') === day) return { row: i + 1, values: rows[i] };
+  }
+  sheet.appendRow([day, 0, 0, 0, 0, 0]);
+  return { row: sheet.getLastRow(), values: [day, 0, 0, 0, 0, 0] };
+}
+
+function getUidApiStats_() {
+  const sheet = SpreadsheetApp.getActiveSpreadsheet().getSheetByName(SHEET_NAMES.UID_USAGE);
+  const usage = uidUsageRow_(sheet, uidApiDay_());
+  return {
+    dailyLimit: 45,
+    used: Number(usage.values[1] || 0),
+    remaining: Math.max(0, 45 - Number(usage.values[1] || 0)),
+    successful: Number(usage.values[2] || 0),
+    failed: Number(usage.values[3] || 0),
+    cacheHits: Number(usage.values[4] || 0),
+    blocked: Number(usage.values[5] || 0),
+  };
+}
+
+function uidUpdateUsage_(sheet, day, column, amount) {
+  const usage = uidUsageRow_(sheet, day);
+  sheet.getRange(usage.row, column).setValue(Number(usage.values[column - 1] || 0) + amount);
+}
+
+function uidCacheLookup_(uid) {
+  const ss = SpreadsheetApp.getActiveSpreadsheet();
+  const sheet = ss.getSheetByName(SHEET_NAMES.UID_CACHE);
+  const rows = sheet.getDataRange().getValues();
+  const now = new Date().getTime();
+  for (let i = 1; i < rows.length; i++) {
+    if (String(rows[i][0] || '') !== uid) continue;
+    const expires = new Date(rows[i][3]).getTime();
+    if (expires > now && String(rows[i][1] || '').trim()) {
+      return { ign: String(rows[i][1]).trim(), expiresAt: rows[i][3] };
+    }
+  }
+  return null;
+}
+
+function uidCacheWrite_(uid, ign) {
+  const sheet = SpreadsheetApp.getActiveSpreadsheet().getSheetByName(SHEET_NAMES.UID_CACHE);
+  const rows = sheet.getDataRange().getValues();
+  const now = new Date();
+  const expires = new Date(now.getTime() + 7 * 24 * 60 * 60 * 1000);
+  for (let i = 1; i < rows.length; i++) {
+    if (String(rows[i][0] || '') === uid) {
+      sheet.getRange(i + 1, 2, 1, 3).setValues([[ign, now.toISOString(), expires.toISOString()]]);
+      return;
+    }
+  }
+  sheet.appendRow([uid, ign, now.toISOString(), expires.toISOString()]);
+}
+
+function uidExtractNickname_(value) {
+  if (!value || typeof value !== 'object') return '';
+  const keys = ['nickname', 'nickName', 'nick', 'name', 'username', 'userName', 'ign', 'IGN'];
+  for (let i = 0; i < keys.length; i++) {
+    if (typeof value[keys[i]] === 'string' && value[keys[i]].trim()) return value[keys[i]].trim();
+  }
+  if (Array.isArray(value)) {
+    for (let i = 0; i < value.length; i++) {
+      const found = uidExtractNickname_(value[i]);
+      if (found) return found;
+    }
+  } else {
+    for (const key in value) {
+      const found = uidExtractNickname_(value[key]);
+      if (found) return found;
+    }
+  }
+  return '';
+}
+
+function handlePublicVerifyUid_(payload, clientIp) {
+  const uid = String(payload.uid || '').trim();
+  if (!/^\d{8,12}$/.test(uid)) {
+    return { ok: false, code: 'INVALID_UID', error: 'Enter a valid 8 to 12 digit Free Fire UID.' };
+  }
+
+  const ss = SpreadsheetApp.getActiveSpreadsheet();
+  const cacheSheet = ss.getSheetByName(SHEET_NAMES.UID_CACHE);
+  const usageSheet = ss.getSheetByName(SHEET_NAMES.UID_USAGE);
+  const lock = LockService.getScriptLock();
+  if (!lock.tryLock(15000)) return { ok: false, code: 'SERVER_BUSY', error: 'Verification is busy. Please retry.' };
+
+  try {
+    const cached = uidCacheLookup_(uid);
+    if (cached) {
+      uidUpdateUsage_(usageSheet, uidApiDay_(), 5, 1);
+      return { ok: true, data: { uid: uid, ign: cached.ign, source: 'cache' } };
+    }
+
+    const day = uidApiDay_();
+    const usage = uidUsageRow_(usageSheet, day);
+    const used = Number(usage.values[1] || 0);
+    if (used >= 45) {
+      uidUpdateUsage_(usageSheet, day, 6, 1);
+      return { ok: false, code: 'QUOTA_EXHAUSTED', error: 'Daily UID verification API quota exhausted.' };
+    }
+
+    const properties = PropertiesService.getScriptProperties();
+    const apiKey = String(payload.volseverApiKey || properties.getProperty('VOLSEVER_API_KEY') || '').trim();
+    if (!apiKey) {
+      return { ok: false, code: 'API_NOT_CONFIGURED', error: 'UID verification is not configured.' };
+    }
+
+    // Reserve the provider-billed request before network access. Quota is UTC-based unless the provider policy is configured differently.
+    uidUpdateUsage_(usageSheet, day, 2, 1);
+    const apiUrl = String(payload.volseverApiUrl || properties.getProperty('VOLSEVER_API_URL') || 'https://gate.volsever.com/proxy/api/game/free-fire-global').trim();
+    const authMode = String(payload.volseverApiAuthMode || properties.getProperty('VOLSEVER_API_AUTH_MODE') || 'X_API_KEY').trim().toUpperCase();
+    const url = apiUrl.indexOf('/v2/game/id/check') >= 0 ? apiUrl : apiUrl + '?id=' + encodeURIComponent(uid);
+    let response;
+    try {
+      if (apiUrl.indexOf('/v2/game/id/check') >= 0) {
+        const headers = { 'Content-Type': 'application/json' };
+        headers[authMode === 'BEARER' ? 'Authorization' : 'X-API-Key'] =
+          authMode === 'BEARER' ? 'Bearer ' + apiKey : apiKey;
+        response = UrlFetchApp.fetch(url, {
+          method: 'post',
+          headers: headers,
+          payload: JSON.stringify({ game: 'free-fire', user_id: uid }),
+          muteHttpExceptions: true,
+        });
+      } else {
+        response = UrlFetchApp.fetch(url, {
+          headers: authMode === 'BEARER' ? { Authorization: 'Bearer ' + apiKey } : { 'X-API-Key': apiKey },
+          muteHttpExceptions: true,
+        });
+      }
+    } catch (error) {
+      uidUpdateUsage_(usageSheet, day, 4, 1);
+      return { ok: false, code: 'API_UNAVAILABLE', error: 'UID verification is temporarily unavailable.' };
+    }
+
+    const status = response.getResponseCode();
+    let parsed = null;
+    try { parsed = JSON.parse(response.getContentText()); } catch (error) { parsed = null; }
+    if (status < 200 || status >= 300) {
+      uidUpdateUsage_(usageSheet, day, 4, 1);
+      const notFound = status === 404 ||
+        (parsed && (parsed.status === false || parsed.code === 404 || /not found/i.test(parsed.message || '')));
+      return {
+        ok: false,
+        code: notFound ? 'PLAYER_NOT_FOUND' : status === 429 ? 'PROVIDER_RATE_LIMIT' : status === 401 || status === 403 ? 'API_AUTH_FAILED' : 'API_UNAVAILABLE',
+        error: status === 429 ? 'API request limit reached. Please try again later.' : notFound ? 'Player not found.' : 'UID verification provider request failed.',
+      };
+    }
+    if (parsed && (parsed.status === false || parsed.code === 404)) {
+      uidUpdateUsage_(usageSheet, day, 4, 1);
+      return { ok: false, code: 'PLAYER_NOT_FOUND', error: 'Player not found.' };
+    }
+    const ign = parsed && parsed.data && typeof parsed.data.username === 'string'
+      ? parsed.data.username.trim()
+      : parsed && parsed.data && typeof parsed.data.nickname === 'string'
+        ? parsed.data.nickname.trim()
+        : parsed && typeof parsed.username === 'string'
+          ? parsed.username.trim()
+          : uidExtractNickname_(parsed);
+    if (!ign) {
+      uidUpdateUsage_(usageSheet, day, 4, 1);
+      return { ok: false, code: 'PLAYER_NOT_FOUND', error: 'No player name was returned for this UID.' };
+    }
+
+    uidCacheWrite_(uid, ign);
+    uidUpdateUsage_(usageSheet, day, 3, 1);
+    return { ok: true, data: { uid: uid, ign: ign, source: 'provider' } };
+  } finally {
+    lock.releaseLock();
+  }
 }
 
 function handlePublicCheckRegistrationAvailability_(payload, clientIp) {
@@ -1878,6 +2084,23 @@ function handlePublicRegister_(payload, clientIp, accountToken) {
       return registrationFailure_('mode', 'MODE_FULL', 'This mode is full.');
     }
 
+    const dailyRegistrationLimit = positiveWholeNumber_(cfg['daily_registration_limit_' + mode.toLowerCase()]);
+    const dailyRegistrationCount = getDailyRegistrationCount_(mode);
+    if (dailyRegistrationLimit > 0 && dailyRegistrationCount >= dailyRegistrationLimit) {
+      const reopenAt = nextDhakaMidnightIso_();
+      return {
+        ok: false,
+        code: 'DAILY_LIMIT_REACHED',
+        error: 'The daily squad registration limit has been reached.',
+        reopenAt: reopenAt,
+        errors: [{
+          field: 'mode',
+          code: 'DAILY_LIMIT_REACHED',
+          message: 'The daily squad registration limit has been reached. Registration reopens at the next Dhaka midnight.',
+        }],
+      };
+    }
+
     const ss = SpreadsheetApp.getActiveSpreadsheet();
     const regSheet = ss.getSheetByName(SHEET_NAMES.REGISTRATIONS);
     const paySheet = ss.getSheetByName(SHEET_NAMES.PAYMENTS);
@@ -1941,6 +2164,24 @@ function handlePublicRegister_(payload, clientIp, accountToken) {
       }
     }
     if (conflicts.length) return registrationFailures_(conflicts);
+
+    for (let i = 0; i < cleanPlayers.length; i++) {
+      const verified = uidCacheLookup_(cleanPlayers[i].uid);
+      if (!verified ||
+          normalizeRegistrationName_(verified.ign) !== normalizeRegistrationName_(cleanPlayers[i].name)) {
+        return registrationFailure_(
+          'players.' + i + '.uid',
+          'UID_IGN_MISMATCH',
+          'Verify this UID and use the automatically retrieved IGN.'
+        );
+      }
+    }
+    if (hasSubstitute) {
+      const verified = uidCacheLookup_(subUid);
+      if (!verified || normalizeRegistrationName_(verified.ign) !== normalizeRegistrationName_(subName)) {
+        return registrationFailure_('subUid', 'UID_IGN_MISMATCH', 'Verify the substitute UID and use the automatically retrieved IGN.');
+      }
+    }
 
     const registrationId = 'REG-' + mode.slice(0, 2) + '-' + generateRandomHex_(6).toUpperCase();
     const paymentId = 'PAY-' + generateRandomHex_(8).toUpperCase();
@@ -2205,6 +2446,12 @@ function handleManagerOverview_(sessionToken) {
       config: cfg,
       room: room,
       slotCounts: getSlotCounts_(),
+      dailyRegistrationCounts: {
+        SOLO: getDailyRegistrationCount_('SOLO'),
+        DUO: getDailyRegistrationCount_('DUO'),
+        SQUAD: getDailyRegistrationCount_('SQUAD'),
+      },
+      uidApiStats: getUidApiStats_(),
       teams: teams.reverse(),
       logs: logs.reverse(),
     },
@@ -2292,6 +2539,9 @@ function handleManagerUpdateConfig_(sessionToken, payload) {
     'max_slots_solo',
     'max_slots_duo',
     'max_slots_squad',
+    'daily_registration_limit_solo',
+    'daily_registration_limit_duo',
+    'daily_registration_limit_squad',
     'prize_pool',
     'bkash_number',
     'nagad_number',
@@ -2314,6 +2564,14 @@ function handleManagerUpdateConfig_(sessionToken, payload) {
   const rows = sheet.getDataRange().getValues();
   const now = new Date().toISOString();
   const updates = payload.updates || {};
+
+  ['daily_registration_limit_solo', 'daily_registration_limit_duo', 'daily_registration_limit_squad'].forEach(function(key) {
+    if (Object.prototype.hasOwnProperty.call(updates, key)) {
+      const limit = positiveWholeNumber_(updates[key]);
+      if (limit <= 0) throw userError_('Each Daily Registration Limit must be a positive whole number.');
+      updates[key] = String(limit);
+    }
+  });
 
   if (Object.prototype.hasOwnProperty.call(updates, 'registration_status')) {
     const status = String(updates.registration_status || '').trim().toUpperCase();
@@ -3798,6 +4056,9 @@ function getConfigMap_() {
   }
   map.bkash_number = normalizeWalletNumber_(map.bkash_number || '');
   map.nagad_number = normalizeWalletNumber_(map.nagad_number || '');
+  if (!map.daily_registration_limit_solo) map.daily_registration_limit_solo = '24';
+  if (!map.daily_registration_limit_duo) map.daily_registration_limit_duo = '24';
+  if (!map.daily_registration_limit_squad) map.daily_registration_limit_squad = '24';
   return map;
 }
 
@@ -4087,6 +4348,38 @@ function getSlotCounts_() {
     }
   }
   return counts;
+}
+
+function positiveWholeNumber_(value) {
+  const number = Number(value);
+  return Number.isInteger(number) && number > 0 ? number : 0;
+}
+
+function dhakaDateKey_(value) {
+  if (!value) return '';
+  const date = value instanceof Date ? value : new Date(value);
+  if (isNaN(date.getTime())) return '';
+  return Utilities.formatDate(date, 'Asia/Dhaka', 'yyyy-MM-dd');
+}
+
+function getDailyRegistrationCount_(mode) {
+  const ss = SpreadsheetApp.getActiveSpreadsheet();
+  const rows = ss.getSheetByName(SHEET_NAMES.REGISTRATIONS).getDataRange().getValues();
+  const today = dhakaDateKey_(new Date());
+  let count = 0;
+  for (let i = 1; i < rows.length; i++) {
+    const rowMode = String(rows[i][2] || '').trim().toUpperCase();
+    const status = String(rows[i][9] || '').trim().toUpperCase();
+    if (rowMode === mode && status !== 'REJECTED' && dhakaDateKey_(rows[i][10]) === today) count++;
+  }
+  return count;
+}
+
+function nextDhakaMidnightIso_() {
+  const todayKey = dhakaDateKey_(new Date());
+  const todayUtc = new Date(todayKey + 'T00:00:00Z');
+  const nextUtcMidnight = new Date(todayUtc.getTime() + 86400000);
+  return new Date(nextUtcMidnight.getTime() - (6 * 60 * 60 * 1000)).toISOString();
 }
 
 function getRoomRow_() {

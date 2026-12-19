@@ -2,7 +2,7 @@
 
 import Image from 'next/image';
 import Link from 'next/link';
-import { usePathname } from 'next/navigation';
+import { usePathname, useRouter } from 'next/navigation';
 import { useEffect, useRef, useState } from 'react';
 import { BookOpen, CalendarClock, ClipboardList, House, Newspaper, Trophy } from 'lucide-react';
 import { translate, type Locale } from '@/lib/i18n';
@@ -35,6 +35,7 @@ function getRouteHref(pathname: string) {
 
 export function Navbar({ tournamentName, eventLogoUrl, overlay = false, locale = 'en', isLive = true }: NavbarProps) {
   const pathname = usePathname();
+  const router = useRouter();
   const customLogo = !overlay && eventLogoUrl ? eventLogoUrl : null;
   const navRef = useRef<HTMLElement>(null);
   const activePillRef = useRef<HTMLSpanElement>(null);
@@ -179,6 +180,8 @@ export function Navbar({ tournamentName, eventLogoUrl, overlay = false, locale =
                   data-active={active}
                   className={`${styles.navLink} ${href === '/register' ? styles.cta : ''}`}
                   title={translate(locale, label)}
+                  prefetch
+                  onPointerEnter={() => router.prefetch(href)}
                 >
                   <Icon className={styles.navIcon} aria-hidden="true" />
                   {href === '/leaderboard' && isLive && <span className={styles.liveDot} aria-hidden="true" />}

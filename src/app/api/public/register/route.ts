@@ -81,6 +81,14 @@ export async function POST(req: NextRequest) {
     clientIp, sessionToken: accountToken,
   });
 
-  const status = result.ok ? 200 : result.code === 'AUTH_REQUIRED' ? 401 : result.errors?.length ? 400 : 502;
+  const status = result.ok
+    ? 200
+    : result.code === 'AUTH_REQUIRED'
+      ? 401
+      : result.code === 'DAILY_LIMIT_REACHED'
+        ? 429
+        : result.errors?.length
+          ? 400
+          : 502;
   return NextResponse.json(result, { status });
 }

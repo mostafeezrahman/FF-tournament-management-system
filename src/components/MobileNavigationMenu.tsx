@@ -243,6 +243,8 @@ export function MobileNavigationMenu({ locale, activeHref, isLive }: MobileNavig
                       aria-current={active ? 'page' : undefined}
                       onClick={closeMenu}
                       className={`${styles.drawerLink} ${active ? styles.drawerActive : ''}`}
+                      prefetch
+                      onPointerEnter={() => router.prefetch(href)}
                     >
                       <Icon className={styles.drawerIcon} aria-hidden="true" />
                       <span>{translate(locale, label)}</span>
