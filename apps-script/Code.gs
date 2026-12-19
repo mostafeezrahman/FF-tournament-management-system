@@ -4377,9 +4377,11 @@ function getDailyRegistrationCount_(mode) {
 
 function nextDhakaMidnightIso_() {
   const todayKey = dhakaDateKey_(new Date());
-  const todayUtc = new Date(todayKey + 'T00:00:00Z');
-  const nextUtcMidnight = new Date(todayUtc.getTime() + 86400000);
-  return new Date(nextUtcMidnight.getTime() - (6 * 60 * 60 * 1000)).toISOString();
+  const dateParts = String(todayKey).split('-').map(function(part) { return Number(part); });
+  const nextDhakaMidnightUtcMs =
+    Date.UTC(dateParts[0], dateParts[1] - 1, dateParts[2] + 1, 0, 0, 0) -
+    (6 * 60 * 60 * 1000);
+  return new Date(nextDhakaMidnightUtcMs).toISOString();
 }
 
 function getRoomRow_() {

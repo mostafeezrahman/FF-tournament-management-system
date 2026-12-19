@@ -121,6 +121,19 @@ function createRequestTimeout(timeoutMs: number) {
   };
 }
 
+function nextDhakaMidnightMs(serverTime: string): number {
+  const serverDate = new Date(serverTime);
+  if (Number.isNaN(serverDate.getTime())) return NaN;
+  const parts = new Intl.DateTimeFormat('en-CA', {
+    timeZone: 'Asia/Dhaka',
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit',
+  }).formatToParts(serverDate);
+  const value = (type: string) => Number(parts.find((part) => part.type === type)?.value);
+  return Date.UTC(value('year'), value('month') - 1, value('day') + 1, 0, 0, 0) - (6 * 60 * 60 * 1000);
+}
+
 function InlineFieldError({ id, message }: { id: string; message?: string }) {
   if (!message) return null;
   return (
@@ -288,7 +301,9 @@ export function RegistrationForm({ config }: { config: PublicTournamentConfig })
     let completedCheck = false;
     const serverTimeMs = Date.parse(config.serverTime);
     const serverOffset = Number.isFinite(serverTimeMs) ? serverTimeMs - Date.now() : 0;
-    const reopenTimeMs = Date.parse(config.dailyRegistrationReopenAt);
+    const reopenTimeMs = Number.isFinite(Date.parse(config.dailyRegistrationReopenAt))
+      ? Date.parse(config.dailyRegistrationReopenAt)
+      : nextDhakaMidnightMs(config.serverTime);
 
     const checkBackendAfterReset = async () => {
       setDailyCountdownChecking(true);
